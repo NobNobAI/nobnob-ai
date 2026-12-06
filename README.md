@@ -23,7 +23,7 @@ Publikasi video dilakukan manual di TikTok. Fitur Posts dan Calendar dapat digun
 - **Data dan autentikasi:** Supabase Auth dengan Google, PostgreSQL, Row Level Security, serta Supabase Vault untuk menyimpan rahasia yang sudah dienkripsi oleh backend.
 - **AI Studio:** `react-agent-js`, model OpenAI-compatible yang dipilih pengguna, Google Trends Indonesia RSS untuk topik penelusuran, dan Google News Indonesia RSS untuk referensi artikel.
 - **TikTok:** Login Kit Web dan Display API. Accounts menelusuri video publik sebagai sumber histori prediksi. Dashboard dan Analytics meminta statistik video tertaut melalui API resmi saat data dimuat atau disegarkan.
-- **Prediksi:** FastAPI di repo terpisah. Backend NobNob mengirim fitur konten dan rasio interaksi historis, lalu membandingkan estimasi model dengan rata-rata tayangan akun.
+- **Prediksi:** FastAPI di repo terpisah. Backend NobNob membandingkan skor model untuk calon Post dengan median skor model dari video publik akun yang sama.
 
 ## Menjalankan secara lokal
 
@@ -78,7 +78,9 @@ Buka [localhost:3000](http://localhost:3000). Gunakan `npm run dev` jika perlu m
 
 ### Performa konten
 
-Buka panel **Prediksi performa** di Posts atau minta AI Studio menguji sebuah ide. Prediksi menggunakan durasi 10–180 detik, jadwal mendatang dalam WIB, hingga 15 hashtag unik, serta histori TikTok lengkap dengan video yang memenuhi syarat. Caption dapat dikosongkan. Hasil tampil sebagai **Berpotensi Turun** di bawah 90%, **Berpotensi Stabil** pada 90–110%, atau **Berpotensi Naik** di atas 110% dari rata-rata tayangan akun. Perubahan input terkait meminta penghitungan ulang. Tayangan aktual baru dapat dilihat setelah video diunggah.
+Buka panel **Prediksi performa** di Posts atau minta AI Studio menguji sebuah ide. Prediksi menggunakan durasi 10–180 detik, jadwal mendatang dalam WIB, hingga 15 hashtag unik, dan minimal lima video TikTok yang memenuhi syarat. Caption dapat dikosongkan. NobNob membandingkan skor draft dengan median skor model dari maksimal sepuluh video terbaru akun tersebut. Hasilnya **Berpotensi Turun** di bawah 90%, **Berpotensi Stabil** pada 90–110%, atau **Berpotensi Naik** di atas 110% dari median. Angka tayangan aktual tetap tersedia di histori. Perubahan input terkait meminta penghitungan ulang.
+
+Median disimpan di cache memori server hingga lima menit per koneksi TikTok. Jika instance Vercel berganti atau cache berakhir, server menyiapkan kembali skor pembanding.
 
 Model FastAPI menggunakan Random Forest Regressor. Tabel perbandingan empat kandidat, sumber input pelatihan, alasan pemilihan, dan keterbatasan pada akun baru dijelaskan di [README Prediction API](https://github.com/NobNobAI/nobnob-prediction-api#evaluasi-model). Layanan dapat diperiksa melalui [Swagger Prediction API](https://nobnob-prediction-api.vercel.app/docs).
 

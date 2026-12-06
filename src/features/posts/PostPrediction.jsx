@@ -83,13 +83,14 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
         {result ? (
           <div className="prediction-result grid justify-items-center gap-1 rounded-control border border-border/60 bg-background/60 px-4 py-5 text-center">
             <p className="font-primary text-xl font-bold text-primary">{result.label}</p>
+            {result.comparison_video_count && <p className="text-xs text-muted">Dibandingkan dengan {result.comparison_video_count} video terakhir akun yang memenuhi syarat.</p>}
           </div>
         ) : busy ? (
           <div role="status" className="relative grid min-h-32 place-items-center overflow-hidden rounded-control border border-border/60 bg-background/60">
             <div className="prediction-sheet is-scanning relative w-40 overflow-hidden rounded-xl border border-border bg-surface p-3 text-center shadow-xs">
               <p className="truncate text-xs font-semibold">{title?.trim() || "Kontenmu"}</p>
               <p className="mt-2 text-[11px] text-muted">{duration}</p>
-              <p className="mt-2 text-[11px] font-medium text-primary">Menghitung prediksi…</p>
+              <p className="mt-2 text-[11px] font-medium text-primary">Menyiapkan pembanding dan menghitung prediksi…</p>
             </div>
             <div aria-hidden="true" className="prediction-scan-beam pointer-events-none absolute inset-x-5 top-3 h-px" />
           </div>

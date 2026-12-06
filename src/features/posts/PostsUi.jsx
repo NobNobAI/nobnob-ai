@@ -107,6 +107,9 @@ export function PredictionReference({ prediction }) {
       ) : (
         <p className="mt-3 text-sm text-muted">Label belum tersedia untuk hasil ini.</p>
       )}
+      {prediction.comparison_video_count > 0 && (
+        <p className="mt-2 text-xs text-muted">Dibandingkan dengan {prediction.comparison_video_count} video terakhir akun yang memenuhi syarat.</p>
+      )}
       {prediction.status === "stale" && (
         <p className="mt-3 rounded-control bg-warning-soft p-3 text-sm text-warning">
           Perlu diperbarui. Input Post berubah sejak prediksi terakhir.
