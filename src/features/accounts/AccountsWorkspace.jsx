@@ -139,6 +139,11 @@ export default function AccountsWorkspace({ connectionResult }) {
             {report && <div className="mt-5 space-y-4">
               <p role="status" className="text-sm">{report.coverage.status === "complete" ? "Pengambilan histori selesai" : report.coverage.status === "partial" ? "Sebagian histori berhasil diambil" : "Histori belum dapat diambil"} · {report.coverage.video_count} video</p>
               <p className="text-xs text-muted">{report.summary.eligible_videos} video memenuhi syarat perhitungan.{report.coverage.status !== "complete" && " Histori belum lengkap untuk prediksi."}</p>
+              {report.comparison && <p className="text-xs text-muted">
+                {report.comparison.status === "ready"
+                  ? `Skor pembanding siap dari ${report.comparison.comparison_video_count} video terakhir yang memenuhi syarat.`
+                  : report.comparison.message}
+              </p>}
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">{[["average_views","Rata-rata views"],["historical_like_rate","Rasio likes"],["historical_comment_rate","Rasio komentar"],["historical_share_rate","Rasio shares"]].map(([key,label]) => <div key={key}><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 font-primary text-xl font-bold">{report.summary[key] == null ? "—" : key === "average_views" ? number(Math.round(report.summary[key])) : (report.summary[key]*100).toLocaleString("id-ID",{maximumFractionDigits:2})+"%"}</dd></div>)}</dl>
               {report.coverage.fetched_at && <p className="text-xs text-muted">Data diambil <WibDate value={report.coverage.fetched_at} /></p>}
             </div>}

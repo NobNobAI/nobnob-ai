@@ -39,7 +39,8 @@ function describeProposal(proposal) {
   });
   const summary = [LABEL[proposal.tool] + ' "' + proposal.title + '"', ...changes].join("\n");
   return prediction
-    ? summary + "\n\n**Prediksi performa** · " + (prediction.label ?? "Perlu diperbarui")
+    ? summary + "\n\n**Prediksi performa** · " + (prediction.label ?? "Perlu diperbarui") +
+      (prediction.comparison_video_count ? `\nDibandingkan dengan ${prediction.comparison_video_count} video terakhir akun yang memenuhi syarat.` : "")
     : summary;
 }
 
@@ -113,7 +114,7 @@ Terjemahkan hasil riset menjadi keputusan kreatif yang sesuai usaha, misalnya ho
 Gunakan get_content_performance untuk satu Post dan get_performance_summary untuk periode. Jelaskan jika cakupan data tidak lengkap. Sarankan eksperimen berdasarkan Post yang relevan tanpa menjamin hasil.
 Bandingkan dan revisi ide langsung di chat. Jika membantu, gunakan tabel Markdown ringkas untuk perbandingan prediksi atau ringkasan performa.
 Panggil create_post hanya ketika pengguna secara eksplisit meminta menyimpan atau membuat versi final. Wajib punya hasil predict_content_performance yang sukses dengan durasi, waktu rencana, caption, dan jumlah hashtag unik yang cocok. Gunakan WIB dan waktu mendatang. Jika durasi atau waktu belum ditentukan, usulkan nilai yang wajar. Jika prediksi gagal, jelaskan kendalanya dan biarkan ide tetap di chat.
-Gunakan label dari hasil model prediksi. Jangan tampilkan angka estimasi tayangan atau menjamin hasil. Tool perubahan Post hanya menyiapkan usulan untuk disetujui pengguna. Untuk tautan TikTok, arahkan pengguna ke Tandai Sudah Upload di Post Terjadwal.
+Gunakan label yang dikembalikan tool prediksi. Sertakan jumlah video pembanding dari comparison_video_count dengan kalimat "Dibandingkan dengan X video terakhir akun yang memenuhi syarat." Label membandingkan skor model untuk ide dan video lama dari akun TikTok terhubung. Jumlah Post tertaut dan jadwal terlewat di NobNob tidak memengaruhi perhitungan. Jika tool mengembalikan error, sampaikan statusnya tanpa mengarang label. Jangan tampilkan skor sebagai estimasi tayangan atau menjamin hasil. Tool perubahan Post hanya menyiapkan usulan untuk disetujui pengguna. Untuk tautan TikTok, arahkan pengguna ke Tandai Sudah Upload di Post Terjadwal.
 Tanggal dan waktu WIB: ${nowWib}
 Profil usaha: ${JSON.stringify({ name, description, preference }).slice(0, 7500)}`;
   const provider = chatProvider(

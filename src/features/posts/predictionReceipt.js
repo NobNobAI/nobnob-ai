@@ -29,6 +29,7 @@ export function issuePredictionReceipt(userId, result) {
     target: result.scheduled_at,
     label: result.label,
     eligible: result.eligible_videos,
+    comparison: result.comparison_video_count,
   })).toString("base64url");
   return payload + "." + signature(payload).toString("base64url");
 }
@@ -51,5 +52,6 @@ export function readPredictionReceipt(receipt, userId, post) {
     label: data.label,
     scheduled_at: data.target,
     eligible_videos: data.eligible,
+    ...(data.comparison !== undefined && { comparison_video_count: data.comparison }),
   };
 }

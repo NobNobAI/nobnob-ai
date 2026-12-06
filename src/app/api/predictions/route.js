@@ -23,10 +23,11 @@ export async function POST(request) {
     verifyOrigin(request);
     const { user } = await requireUser();
     const input = inputSchema.parse(await readJson(request));
-    const result = await predict(input, (before, signal) => accountsService(user.id).history(before, signal), request.signal);
-    if (result.error) throw new ApiError(result.status ?? 422, "PREDICTION_UNAVAILABLE", result.error);
+    const result = await predict(input, () => accountsService(user.id), request.signal);
+    if (result.error) throw new ApiError(result.status ?? 422, result.code ?? "PREDICTION_UNAVAILABLE", result.error);
     return success({
       label: result.label,
+      comparison_video_count: result.comparison_video_count,
       receipt: issuePredictionReceipt(user.id, result),
     });
   } catch (error) {

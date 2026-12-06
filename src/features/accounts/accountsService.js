@@ -5,7 +5,7 @@ import { ApiError } from "../../lib/api/errors.js";
 import { createTokenCipher, hashSecret } from "./tokenCrypto.js";
 import { createVideoSelection } from "./videoSelection.js";
 import { TIKTOK_VIDEO_BATCH_SIZE, TikTokError } from "./provider.js";
-import { collectAccountHistory, normalizeTikTokVideo, safeHttps } from "./history.js";
+import { collectAccountHistory, normalizeTikTokVideo, safeHttps, summarizeAccountHistory } from "./history.js";
 export const COOKIE_NAME = "__Host-nobnob-tiktok-state";
 const reconnect = () => new ApiError(409, "TIKTOK_RECONNECT_REQUIRED", "Hubungkan kembali akun TikTok untuk melanjutkan.");
 export function createAccountsService({ repository: repo, provider, config, cache = new Map() }, userId) {
@@ -13,8 +13,9 @@ export function createAccountsService({ repository: repo, provider, config, cach
   const cipher = createTokenCipher(config.key);
   const selections = createVideoSelection(config.key);
   const clearCache = () => { for (const key of cache.keys()) if (key.startsWith(userId + ":")) cache.delete(key); };
-  function put(key, value) {
-    cache.delete(key); cache.set(key, { value, expires: Date.now() + 300000 });
+  const predictionCacheKey = epoch => userId + ":" + epoch + ":prediction";
+  function put(key, value, ttl = 300000) {
+    cache.delete(key); cache.set(key, { value, expires: Date.now() + ttl });
     while (cache.size > 200) cache.delete(cache.keys().next().value);
   }
   async function current() { return repo.read_connection(userId); }
@@ -68,11 +69,11 @@ export function createAccountsService({ repository: repo, provider, config, cach
     clearCache();
   }
 
-  async function page(cursor, signal) {
+  async function page(cursor, signal, refresh = false) {
     const { connection, token } = await access(signal);
     const key = userId + ":" + connection.epoch + ":page:" + (cursor ?? "first");
     const cached = cache.get(key);
-    if (cached && cached.expires > Date.now()) { await assertCurrent(connection); return cached.value; }
+    if (!refresh && cached && cached.expires > Date.now()) { await assertCurrent(connection); return cached.value; }
     let raw;
     try { raw = await provider.list(token, cursor, signal); }
     catch (error) {
@@ -174,16 +175,47 @@ export function createAccountsService({ repository: repo, provider, config, cach
       if (!connection || connection.status !== "connected" || !connection.envelope) throw reconnect();
       return selections.read(token, userId, connection.epoch);
     },
-    async history(before, signal) {
+    async history(before, signal, { refresh = false } = {}) {
       const connection = await current();
       if (!connection || connection.status !== "connected") throw reconnect();
-      const key = userId + ":" + connection.epoch + ":history:" + before.toISOString();
+      const key = userId + ":" + connection.epoch + ":history";
       const cached = cache.get(key);
-      if (cached && cached.expires > Date.now()) { await assertCurrent(connection); return cached.value; }
-      const result = await collectAccountHistory({ getPage: page, before, signal });
+      if (!refresh && cached && cached.expires > Date.now()) {
+        await assertCurrent(connection);
+        const { videos, coverage } = cached.value;
+        const summary = summarizeAccountHistory(videos, before);
+        return { videos, summary, epoch: connection.epoch,
+          coverage: { ...coverage, before: before.toISOString(), prediction_ready: summary.eligible_videos > 0 } };
+      }
+      const result = await collectAccountHistory({
+        getPage: (cursor, pageSignal) => page(cursor, pageSignal, refresh), before, signal,
+      });
       await assertCurrent(connection);
       if (result.coverage.status === "complete") put(key, result);
-      return result;
+      return { ...result, epoch: connection.epoch };
+    },
+    claimPredictionBaseline(epoch, fingerprint, version, lease) {
+      const key = predictionCacheKey(epoch);
+      const entry = cache.get(key);
+      if (entry && entry.expires > Date.now()) {
+        if (entry.value.lease) return { status: "pending" };
+        const { baseline } = entry.value;
+        if (baseline.fingerprint === fingerprint && (!version || baseline.model_version === version))
+          return { status: "ready", baseline };
+      }
+      put(key, { lease }, 30000);
+      return { status: "claimed" };
+    },
+    async finishPredictionBaseline(epoch, lease, baseline) {
+      const key = predictionCacheKey(epoch);
+      const entry = cache.get(key);
+      if (entry?.value.lease !== lease || entry.expires <= Date.now()) return false;
+      if (baseline) {
+        await assertCurrent({ epoch });
+        if (cache.get(key) !== entry || entry.expires <= Date.now()) return false;
+        put(key, { baseline });
+      } else cache.delete(key);
+      return true;
     },
     async disconnect(signal) {
       const connection = await current();
