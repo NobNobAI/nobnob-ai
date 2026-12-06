@@ -5,7 +5,6 @@ import { createPostSchema, updatePostSchema, idSchema, preparePost, fromWibInput
 import { predict, predictionMatchesPost } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
 import { createArticleReader, createWebSearch } from "./webResearch";
-import { summarizeAccountHistory } from "../accounts/history";
 import { createAnalyticsService } from "../../utils/analytics/service";
 import { extractTikTokVideoId } from "../../utils/analytics/aggregation";
 
@@ -24,22 +23,14 @@ const postFields = {
 export function buildAgentTools({ user, supabase }, history, onTool = () => {}) {
   const posts = createPostsService(supabase, user.id);
   const predictions = [];
-  const knownPredictions = history.flatMap(row => row.response_state?.predictions ?? []);
+  const knownPredictions = history.flatMap(row => row.response_state?.predictions ?? [])
+    .filter(prediction => prediction.comparison_video_count >= 5);
   let proposal;
   let trendSource;
   let calls = 0;
-  let predictionHistory;
   const searchWeb = createWebSearch();
   const searchLinks = new Set();
   const readArticle = createArticleReader();
-  async function getPredictionHistory(target, signal) {
-    if (!predictionHistory) {
-      const result = await accountsService(user.id).history(target, signal);
-      if (result.coverage.status !== "complete") return result;
-      predictionHistory = result;
-    }
-    return { ...predictionHistory, summary: summarizeAccountHistory(predictionHistory.videos, target) };
-  }
   function tool(name, description, properties, required, needsApproval, execute) {
     return createTool({
       name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
@@ -84,6 +75,7 @@ export function buildAgentTools({ user, supabase }, history, onTool = () => {}) 
       changes.prediction = {
         status: "ready", label: result.label,
         scheduled_at: result.scheduled_at, eligible_videos: result.eligible_videos,
+        comparison_video_count: result.comparison_video_count,
       };
     }
     const display = Object.fromEntries(Object.entries(changes ?? {}).filter(([key, value]) =>
@@ -143,7 +135,10 @@ export function buildAgentTools({ user, supabase }, history, onTool = () => {}) 
     tool("get_post", "Baca isi Post milik pengguna.", { post_id: id }, ["post_id"], false,
       async ({ post_id: postId }) => {
         const { prediction, ...post } = await posts.get(postId);
-        return { ...post, prediction: prediction ? { label: prediction.label ?? null, status: prediction.status } : null };
+        return { ...post, prediction: prediction ? {
+          label: prediction.label ?? null, status: prediction.status,
+          comparison_video_count: prediction.comparison_video_count,
+        } : null };
       }),
     tool("get_content_schedule", "Baca jadwal konten dalam rentang tanggal WIB inklusif (maksimal 31 hari).",
       { from: windowDate, to: windowDate }, ["from", "to"], false, async ({ from, to }) => {
@@ -166,11 +161,11 @@ export function buildAgentTools({ user, supabase }, history, onTool = () => {}) 
         return video ? { title: post.title, stats: video.metrics, fetched_at: result.fetch_meta.fetched_at } :
           { error: "Video tidak ditemukan di akun TikTok terhubung." };
       }),
-    tool("predict_content_performance", "Tentukan label potensi performa berdasarkan histori akun untuk ide dengan durasi, waktu unggah WIB, dan jumlah hashtag.",
+    tool("predict_content_performance", "Bandingkan skor ide dengan median skor model untuk 5–10 video terbaru akun TikTok. Kembalikan label dan jumlah video pembanding.",
       { duration_seconds: { type: "integer", minimum: 10, maximum: 180 }, scheduled_wib: { type: "string", description: "YYYY-MM-DDTHH:MM dalam WIB" },
         hashtag_count: { type: "integer", minimum: 0, maximum: 15 }, caption: { ...string, maxLength: 4000 } },
       ["duration_seconds", "scheduled_wib", "hashtag_count"], false, async (args, signal) => {
-        const result = await predict(args, getPredictionHistory, signal);
+        const result = await predict(args, () => accountsService(user.id), signal);
         if (!result.error) predictions.push(result);
         return result;
       }),

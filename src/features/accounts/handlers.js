@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError, failure, success } from "../../lib/api/errors.js";
 import { COOKIE_NAME } from "./accountsService.js";
 import { createPostsService } from "../posts/postsService.js";
+import { preparePredictionBaseline } from "../ai/agentPrediction.js";
 const cookie = (value, age) => COOKIE_NAME + "=" + value + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + age;
 function readBinding(request) {
   const item = (request.headers.get("cookie") || "").split(";").map(value => value.trim()).find(value => value.startsWith(COOKIE_NAME + "="));
@@ -60,8 +61,13 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
       }
       if (action === "history") {
         const parsed = z.object({ before: z.iso.datetime({ offset: true }).optional() }).strict().parse(query);
-        const result = await service.history(parsed.before ? new Date(parsed.before) : new Date(), request.signal);
-        return success(result, { source: "tiktok_display_api", timezone: "Asia/Jakarta" });
+        const history = await service.history(parsed.before ? new Date(parsed.before) : new Date(), request.signal, { refresh: true });
+        const comparison = await preparePredictionBaseline(service, history, request.signal);
+        const { videos, summary, coverage } = history;
+        return success({
+          videos, summary, comparison,
+          coverage: { ...coverage, prediction_ready: comparison.status === "ready" },
+        }, { source: "tiktok_display_api", timezone: "Asia/Jakarta" });
       }
       z.object({}).strict().parse(query);
       if (action === "connect") {
