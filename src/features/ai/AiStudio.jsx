@@ -61,6 +61,23 @@ function updateConversationUrl(id, replace = false) {
   window.history[replace ? "replaceState" : "pushState"](null, "", url);
 }
 
+function readLastConversation(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveLastConversation(key, id) {
+  try {
+    if (id) window.localStorage.setItem(key, id);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // The URL still controls the conversation if browser storage is blocked.
+  }
+}
+
 const starters = [
   {
     title: "Cari ide konten",
@@ -97,6 +114,7 @@ export default function AiStudio() {
   const activeId = params.get("conversation") || null;
   const validId = !activeId || uuidSchema.safeParse(activeId).success;
   const { queryKeys, user } = useWorkspace();
+  const lastConversationKey = `nobnob:ai-studio:last-conversation:${user.id}`;
   const client = useQueryClient();
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState("");
@@ -121,6 +139,7 @@ export default function AiStudio() {
   const scrollState = useRef({ id: null, last: null, prepend: null });
   const attempts = useRef({});
   const saving = useRef(false);
+  const restoredConversation = useRef(null);
   const key = activeId || "new";
   const draft = drafts[key] || "";
   useEffect(() => {
@@ -173,6 +192,30 @@ export default function AiStudio() {
     ).values(),
   ];
   const active = history.data?.pages[0]?.data.conversation;
+  const historyErrorStatus = history.error?.status;
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("conversation")) return;
+    const savedId = readLastConversation(lastConversationKey);
+    if (!savedId) return;
+    if (!uuidSchema.safeParse(savedId).success) {
+      saveLastConversation(lastConversationKey, null);
+      return;
+    }
+    restoredConversation.current = savedId;
+    updateConversationUrl(savedId, true);
+  }, [lastConversationKey]);
+  useEffect(() => {
+    if (!activeId) return;
+    if (historyErrorStatus === 404) {
+      if (readLastConversation(lastConversationKey) === activeId) saveLastConversation(lastConversationKey, null);
+      if (restoredConversation.current === activeId) {
+        restoredConversation.current = null;
+        updateConversationUrl(null, true);
+      }
+    } else if (active?.id === activeId) {
+      saveLastConversation(lastConversationKey, activeId);
+    }
+  }, [active?.id, activeId, historyErrorStatus, lastConversationKey]);
   const displayedId = activeId ?? (pendingSend?.create ? pendingSend.id : null);
   const visiblePending = pendingSend?.id === displayedId ? pendingSend : null;
   const activeProposal = history.data?.pages[0]?.meta.activeProposal;
@@ -221,6 +264,8 @@ export default function AiStudio() {
   }
   function select(id, replace = false) {
     if (saving.current) return;
+    restoredConversation.current = null;
+    if (!id) saveLastConversation(lastConversationKey, null);
     setSendError("");
     setHistoryOpen(false);
     setSessionMenu(null);
@@ -416,6 +461,7 @@ export default function AiStudio() {
     setSavingState(true);
     try {
       await aiRequest(`/${id}`, { method: "DELETE" });
+      if (readLastConversation(lastConversationKey) === id) saveLastConversation(lastConversationKey, null);
       await client.cancelQueries({ queryKey: queryKeys.aiMessages(id) });
       client.removeQueries({ queryKey: queryKeys.aiMessages(id) });
       const listKey = [...queryKeys.ai, "conversations"];
