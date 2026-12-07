@@ -25,12 +25,13 @@ export function getAiPool() {
 }
 
 const postColumns = new Set([
-  "title", "content", "duration_seconds", "caption", "hashtags", "scheduled_at", "status", "video_url", "prediction",
+  "title", "content", "duration_seconds", "caption", "hashtags", "scheduled_at", "status", "video_url",
 ]);
 
 async function applyPost(db, userId, proposal) {
   const { tool, changes, post_id: postId, version } = proposal;
-  const entries = Object.entries(changes ?? {});
+  const { prediction: legacyPrediction, ...post } = changes ?? {};
+  const entries = Object.entries(post);
   if (entries.some(([name]) => !postColumns.has(name))) throw new Error("Invalid proposal");
   if (tool === "create_post") {
     const result = await db.query(
@@ -44,8 +45,13 @@ async function applyPost(db, userId, proposal) {
   if (tool === "delete_post")
     return (await db.query("delete from public.posts" + where, [postId, userId, version])).rows[0]?.id;
   if (tool !== "update_post") throw new Error("Invalid proposal");
+  if (!entries.length) return;
+  const assignments = entries.map(([name], index) => name + " = $" + (index + 4));
+  if (proposal.invalidate_prediction || legacyPrediction?.status === "stale") {
+    assignments.push("prediction = jsonb_set(prediction, '{status}', '\"stale\"'::jsonb)");
+  }
   return (await db.query(
-    "update public.posts set " + entries.map(([name], index) => name + " = $" + (index + 4)).join(",") + where,
+    "update public.posts set " + assignments.join(",") + where,
     [postId, userId, version, ...entries.map(([, value]) => value)],
   )).rows[0]?.id;
 }
@@ -85,10 +91,9 @@ export function createAgentRepository(userId, conversationId, messageId, databas
     let content = "Usulan dibatalkan.";
     if (approved && proposal.tool === "link_video") {
       content = "Buka Post Terjadwal, pilih Tandai Sudah Upload, lalu pilih video dari akun TikTok terhubung.";
-    } else if (approved && proposal.tool === "create_post" &&
-      (proposal.changes?.prediction?.status !== "ready" || !proposal.changes.prediction.label ||
-        !(Date.parse(proposal.changes.prediction.scheduled_at) > Date.now()))) {
-      content = "Minta AI Studio menghitung ulang prediksi sebelum usulan Post ini bisa disimpan.";
+    } else if (approved && proposal.tool === "create_post" && proposal.changes?.status === "scheduled" &&
+      !(Date.parse(proposal.changes.scheduled_at) > Date.now())) {
+      content = "Jadwal unggah sudah lewat. Minta usulan baru dengan jadwal mendatang.";
     } else if (approved) {
       await db.query("savepoint post_change");
       try {
@@ -106,16 +111,16 @@ export function createAgentRepository(userId, conversationId, messageId, databas
       [userId, conversationId, proposalId]);
     return { content, posts_changed: Boolean(postId) };
   }
-  async function finish(db, lease, content, proposal, predictions, changed, commentary = []) {
+  async function finish(db, lease, content, proposal, changed, commentary = []) {
     const updated = await db.query(
       `update public.ai_messages set content = $5, post_proposal = $6, response_state = $7::jsonb || jsonb_build_object('completed_at',clock_timestamp())
        where user_id = $1 and conversation_id = $2 and request_key = $3 and response_state->>'lease' = $4
          and (response_state->>'expires_at')::timestamptz > clock_timestamp()
        returning id`,
-      [...ids, lease, content, proposal, { status: "done", predictions, posts_changed: changed, commentary }],
+      [...ids, lease, content, proposal, { status: "done", posts_changed: changed, commentary }],
     );
     if (!updated.rowCount) throw new ApiError(409, "AI_RUN_CHANGED", "Giliran AI telah berubah. Muat ulang chat.");
-    return { content, posts_changed: changed, commentary };
+    return { content, posts_changed: changed, commentary, assistant_message_id: updated.rows[0].id };
   }
   return {
     claim(lease) {
@@ -213,22 +218,28 @@ export function createAgentRepository(userId, conversationId, messageId, databas
         return Boolean(updated.rowCount);
       });
     },
-    complete(lease, content, proposal, predictions, previousProposalId, commentary) {
+    complete(lease, content, proposal, previousProposalId, commentary) {
       return transaction(async db => {
         if (previousProposalId) await db.query(
           "update public.ai_messages set post_proposal=null where user_id=$1 and conversation_id=$2 and id=$3",
           [userId, conversationId, previousProposalId],
         );
-        return finish(db, lease, content, proposal, predictions, false, commentary);
+        return finish(db, lease, content, proposal, false, commentary);
       });
     },
     activeProposal(visibleMessageId) {
       return transaction(async db => {
         const { rows } = await db.query(
-          "select post_proposal->>'tool' as kind from public.ai_messages where user_id=$1 and conversation_id=$2 and id=$3 and role='assistant'",
+          "select post_proposal from public.ai_messages where user_id=$1 and conversation_id=$2 and id=$3 and role='assistant'",
           [userId, conversationId, visibleMessageId],
         );
-        return rows[0]?.kind ? { messageId: visibleMessageId, kind: rows[0].kind } : null;
+        const proposal = rows[0]?.post_proposal;
+        if (!proposal?.tool) return null;
+        const fields = Object.fromEntries(Object.entries(proposal.display ?? {}).filter(([name]) => postColumns.has(name)));
+        if (Object.hasOwn(fields, "scheduled_at") && proposal.changes && Object.hasOwn(proposal.changes, "scheduled_at")) {
+          fields.scheduled_at = proposal.changes.scheduled_at;
+        }
+        return { messageId: visibleMessageId, kind: proposal.tool, title: proposal.title, fields };
       });
     },
     decideProposal(proposalId, action) {
@@ -266,7 +277,7 @@ export function createAgentRepository(userId, conversationId, messageId, databas
         );
         const result = active.rowCount ? await decide(db, proposal, proposalId, approved) :
           { content: "Usulan sudah berubah. Minta usulan baru sebelum melanjutkan.", posts_changed: false };
-        return finish(db, lease, result.content, null, [], result.posts_changed);
+        return finish(db, lease, result.content, null, result.posts_changed);
       });
     },
     fail(lease) {

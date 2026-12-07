@@ -14,6 +14,7 @@ import { uuidSchema, sendMessageSchema } from "./aiSchema";
 import RenameConversation from "./RenameConversation";
 import DeleteConversation from "./DeleteConversation";
 import ChatMarkdown from "./ChatMarkdown";
+import { PostReviewCard, PredictionCard } from "./AiMessageCards";
 import { Skeleton, SkeletonGroup, SkeletonRows } from "@/components/Skeleton";
 
 function Icon({ children, className = "size-5" }) {
@@ -39,7 +40,7 @@ const toolStatus = {
   read_web_page: "Membaca sumber…",
   get_performance_summary: "Merangkum performa konten…",
   get_trending_topics: "Mencari topik yang sedang tren…",
-  predict_content_performance: "Menghitung potensi tayangan…",
+  predict_content_performance: "Menguji prediksi performa…",
   search_posts: "Mencari postingan yang cocok…",
   get_post: "Membaca detail postingan…",
   get_content_schedule: "Mengecek kalender konten…",
@@ -52,12 +53,6 @@ const toolStatus = {
   retry_provider: "Menyambungkan kembali ke AI…",
 };
 const readingMessage = "Membaca pesan…";
-
-const approveProposalLabel = {
-  create_post: "Simpan ke Posts",
-  update_post: "Simpan perubahan",
-  delete_post: "Hapus Post",
-};
 
 const starters = [
   {
@@ -106,6 +101,7 @@ export default function AiStudio() {
   const [sessionMenu, setSessionMenu] = useState(null);
   const [sendError, setSendError] = useState("");
   const [runStatus, setRunStatus] = useState(null);
+  const [predictionsBySession, setPredictionsBySession] = useState({});
   const [runRetry, setRunRetry] = useState(null);
   const [stopping, setStopping] = useState(false);
   const [stoppedRun, setStoppedRun] = useState(null);
@@ -171,6 +167,7 @@ export default function AiStudio() {
   ];
   const active = history.data?.pages[0]?.data.conversation;
   const activeProposal = history.data?.pages[0]?.meta.activeProposal;
+  const sessionPredictions = predictionsBySession[activeId];
   const messages = [
     ...new Map(
       (
@@ -250,6 +247,12 @@ export default function AiStudio() {
       });
       if (typeof result.content === "string") {
         setRunStatus(current => current && { ...current, text: result.content, commentary: result.commentary ?? current.commentary });
+      }
+      if (result.assistant_message_id && result.predictions?.length) {
+        setPredictionsBySession(current => ({
+          ...current,
+          [request.id]: { ...current[request.id], [result.assistant_message_id]: result.predictions },
+        }));
       }
       setRunRetry(null);
       if (result.posts_changed) await invalidatePosts(client, user.id);
@@ -407,6 +410,7 @@ export default function AiStudio() {
         pages: cached.pages.map(page => ({ ...page, data: page.data.filter(session => session.id !== id) })),
       }));
       setDrafts(current => Object.fromEntries(Object.entries(current).filter(([sessionId]) => sessionId !== id)));
+      setPredictionsBySession(current => Object.fromEntries(Object.entries(current).filter(([sessionId]) => sessionId !== id)));
       delete attempts.current[id];
       setRunRetry(current => current?.id === id ? null : current);
       setDeleteSession(null);
@@ -689,37 +693,21 @@ export default function AiStudio() {
                   className={`${message.role === "user" ? "ml-auto rounded-2xl rounded-br-sm bg-sidebar px-4 py-2 whitespace-pre-wrap" : "mr-auto w-full"} max-w-[90%] wrap-anywhere text-sm leading-6`}
                 >
                   {message.role === "user" ? message.content :
-                    <div className={message.id === activeProposal?.messageId ? "rounded-2xl border border-border bg-surface p-4" : undefined}>
+                    <div>
                       {message.stopped && <p className="mb-1 text-xs font-medium text-muted">Dihentikan</p>}
                       {message.commentary?.map(text => (
                         <div key={text} className="mb-2 text-muted"><ChatMarkdown content={text} /></div>
                       ))}
                       <ChatMarkdown content={message.content} />
                     </div>}
-                  {message.id === activeProposal?.messageId &&
-                    Object.hasOwn(approveProposalLabel, activeProposal.kind) && (
-                      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => decideProposal(message.id, "approve")}
-                          className={`cursor-pointer rounded-control px-3 py-1.5 text-xs font-semibold disabled:cursor-default disabled:opacity-50 ${
-                            activeProposal.kind === "delete_post" ? "bg-danger-soft text-danger" : "bg-primary text-primary-foreground hover:bg-primary-hover"
-                          }`}
-                        >
-                          {approveProposalLabel[activeProposal.kind]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => decideProposal(message.id, "cancel")}
-                          className="cursor-pointer rounded-control border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:cursor-default disabled:opacity-50"
-                        >
-                          Batalkan
-                        </button>
-                      </div>
-                    )}
-
+                  {(sessionPredictions?.[message.id]?.length || message.id === activeProposal?.messageId) ? (
+                    <div className="mt-4 grid min-w-0 gap-4">
+                      {sessionPredictions?.[message.id]?.map((result, index) => <PredictionCard key={index} result={result} />)}
+                      {message.id === activeProposal?.messageId && (
+                        <PostReviewCard proposal={activeProposal} busy={busy} onDecision={decideProposal} />
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               ))}
               {showRunBubble && (
