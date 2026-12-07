@@ -78,7 +78,7 @@ Buka [localhost:3000](http://localhost:3000). Gunakan `npm run dev` jika perlu m
 
 ### Performa konten
 
-Buka panel **Prediksi performa** di Posts atau minta AI Studio menguji sebuah ide. Prediksi menggunakan durasi 10–180 detik, jadwal mendatang dalam WIB, hingga 15 hashtag unik, dan minimal lima video TikTok yang memenuhi syarat. Caption dapat dikosongkan. NobNob membandingkan skor draft dengan median skor model dari maksimal sepuluh video terbaru akun tersebut. Hasilnya **Berpotensi Turun** di bawah 90%, **Berpotensi Stabil** pada 90–110%, atau **Berpotensi Naik** di atas 110% dari median. Angka tayangan aktual tetap tersedia di histori. Perubahan input terkait meminta penghitungan ulang.
+Buka panel **Prediksi performa** di Posts atau minta AI Studio menguji sebuah ide. Prediksi menggunakan durasi 10–180 detik, jadwal mendatang dalam WIB, hingga 15 hashtag unik, dan histori lengkap dengan setidaknya sepuluh video TikTok yang memenuhi syarat. Caption dapat dikosongkan. NobNob membandingkan skor draft dengan median skor model dari sepuluh video terbaru yang memenuhi syarat dari akun tersebut. Hasilnya **Berpotensi Turun** di bawah 90%, **Berpotensi Stabil** pada 90–110%, atau **Berpotensi Naik** di atas 110% dari median. Angka tayangan aktual tetap tersedia di histori. Perubahan input terkait meminta penghitungan ulang.
 
 Median disimpan di cache memori server hingga lima menit per koneksi TikTok. Jika instance Vercel berganti atau cache berakhir, server menyiapkan kembali skor pembanding.
 

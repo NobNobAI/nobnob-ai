@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { fromWibInput, predictionHashtagCount } from "../posts/postSchema.js";
 
+export const PREDICTION_COMPARISON_COUNT = 10;
+
 const unavailable = () => ({ status: 503, code: "PREDICTION_UNAVAILABLE", error: "Model prediksi belum dapat diakses. Coba lagi nanti." });
-const insufficient = () => ({ status: 409, code: "PREDICTION_HISTORY_INSUFFICIENT", error: "Histori belum cukup. Diperlukan minimal 5 video yang memenuhi syarat prediksi." });
+const insufficient = () => ({
+  status: 409, code: "PREDICTION_HISTORY_INSUFFICIENT",
+  error: `Histori belum cukup. Prediksi memerlukan ${PREDICTION_COMPARISON_COUNT} video TikTok yang memenuhi syarat.`,
+});
 const pending = () => ({ status: 409, code: "PREDICTION_BASELINE_PENDING", error: "Skor pembanding sedang diproses. Coba hitung lagi sebentar lagi." });
 
 function modelEndpoint(baseUrl, key) {
@@ -62,8 +67,9 @@ function comparisonInputs(history, endpoint) {
     return [{ id: video.id, timestamp, input: modelInput({
       duration_seconds: video.duration_seconds, hashtag_count: hashtagCount, caption,
     }, timestamp) }];
-  }).sort((left, right) => right.timestamp - left.timestamp || right.id.localeCompare(left.id)).slice(0, 10);
-  if (videos.length < 5) return insufficient();
+  }).sort((left, right) => right.timestamp - left.timestamp || right.id.localeCompare(left.id))
+    .slice(0, PREDICTION_COMPARISON_COUNT);
+  if (videos.length < PREDICTION_COMPARISON_COUNT) return insufficient();
   const fingerprint = createHash("sha256").update(JSON.stringify([endpoint, rates, videos])).digest("hex");
   return { videos, rates, fingerprint };
 }
