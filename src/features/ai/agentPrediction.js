@@ -5,14 +5,6 @@ const unavailable = () => ({ status: 503, code: "PREDICTION_UNAVAILABLE", error:
 const insufficient = () => ({ status: 409, code: "PREDICTION_HISTORY_INSUFFICIENT", error: "Histori belum cukup. Diperlukan minimal 5 video yang memenuhi syarat prediksi." });
 const pending = () => ({ status: 409, code: "PREDICTION_BASELINE_PENDING", error: "Skor pembanding sedang diproses. Coba hitung lagi sebentar lagi." });
 
-export function predictionMatchesPost(prediction, post) {
-  return Boolean(prediction?.label) &&
-    post.duration_seconds === prediction.duration_seconds &&
-    (!post.scheduled_at || Date.parse(post.scheduled_at) === Date.parse(prediction.scheduled_at)) &&
-    predictionHashtagCount(post.hashtags, post.caption) === prediction.hashtag_count &&
-    post.caption === prediction.caption;
-}
-
 function modelEndpoint(baseUrl, key) {
   if (!baseUrl || !key) return null;
   try {
@@ -159,7 +151,7 @@ export async function predict(
     const label = scaledScore > baseline.median * 11 ? "Berpotensi Naik"
       : scaledScore < baseline.median * 9 ? "Berpotensi Turun" : "Berpotensi Stabil";
     return {
-      prediction_id: randomUUID(), duration_seconds: input.duration_seconds, scheduled_at: target,
+      duration_seconds: input.duration_seconds, scheduled_at: target,
       hashtag_count: input.hashtag_count, caption: input.caption ?? "",
       label, eligible_videos: history.summary.eligible_videos, comparison_video_count: baseline.count,
       warnings: Array.isArray(result.warnings)
