@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useInfiniteQuery,
   useMutation,
@@ -54,6 +54,13 @@ const toolStatus = {
 };
 const readingMessage = "Membaca pesan…";
 
+function updateConversationUrl(id, replace = false) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("conversation", id);
+  else url.searchParams.delete("conversation");
+  window.history[replace ? "replaceState" : "pushState"](null, "", url);
+}
+
 const starters = [
   {
     title: "Cari ide konten",
@@ -86,7 +93,6 @@ const starters = [
 ];
 
 export default function AiStudio() {
-  const router = useRouter();
   const params = useSearchParams();
   const activeId = params.get("conversation") || null;
   const validId = !activeId || uuidSchema.safeParse(activeId).success;
@@ -100,6 +106,7 @@ export default function AiStudio() {
   const [deleteSession, setDeleteSession] = useState(null);
   const [sessionMenu, setSessionMenu] = useState(null);
   const [sendError, setSendError] = useState("");
+  const [pendingSend, setPendingSend] = useState(null);
   const [runStatus, setRunStatus] = useState(null);
   const [predictionsBySession, setPredictionsBySession] = useState({});
   const [runRetry, setRunRetry] = useState(null);
@@ -166,6 +173,8 @@ export default function AiStudio() {
     ).values(),
   ];
   const active = history.data?.pages[0]?.data.conversation;
+  const displayedId = activeId ?? (pendingSend?.create ? pendingSend.id : null);
+  const visiblePending = pendingSend?.id === displayedId ? pendingSend : null;
   const activeProposal = history.data?.pages[0]?.meta.activeProposal;
   const sessionPredictions = predictionsBySession[activeId];
   const messages = [
@@ -177,27 +186,31 @@ export default function AiStudio() {
       ).map((item) => [item.id, item]),
     ).values(),
   ];
+  if (visiblePending && !messages.some(message => message.id === visiblePending.messageId)) {
+    messages.push({ id: visiblePending.messageId, role: "user", content: visiblePending.content });
+  }
   const latestMessage = messages.at(-1);
   const lastId = latestMessage?.stopped ? latestMessage.reply_to : latestMessage?.id;
   const stoppedLocally = stoppedRun?.id === activeId && stoppedRun.messageId === lastId;
   const retryStopped = latestMessage?.stopped || stoppedLocally;
   const showRunBubble = runStatus !== null &&
-    runStatus.conversationId === activeId && runStatus.messageId === lastId;
+    runStatus.conversationId === displayedId && runStatus.messageId === lastId;
+  const canStopReply = showRunBubble && !runStatus.awaitingSave;
   const streamedText = showRunBubble ? runStatus.text : "";
   const streamedCommentary = showRunBubble ? runStatus.commentary : null;
   useLayoutEffect(() => {
     const element = scroll.current;
-    if (!element || !history.data) return;
+    if (!element) return;
     const state = scrollState.current;
-    if (state.id !== activeId) element.scrollTop = element.scrollHeight;
+    if (state.id !== displayedId) element.scrollTop = element.scrollHeight;
     else if (state.prepend) {
       element.scrollTop =
         state.prepend.top + element.scrollHeight - state.prepend.height;
       state.prepend = null;
     } else if (state.last !== lastId || showRunBubble) element.scrollTop = element.scrollHeight;
-    state.id = activeId;
+    state.id = displayedId;
     state.last = lastId;
-  }, [activeId, lastId, history.data, showRunBubble]);
+  }, [displayedId, lastId, history.data, showRunBubble]);
   useLayoutEffect(() => {
     const element = scroll.current;
     if ((streamedText || streamedCommentary?.length) && element && followReply.current) element.scrollTop = element.scrollHeight;
@@ -211,23 +224,18 @@ export default function AiStudio() {
     setSendError("");
     setHistoryOpen(false);
     setSessionMenu(null);
-    const next = new URLSearchParams(params.toString());
-    if (id) next.set("conversation", id);
-    else next.delete("conversation");
-    router[replace ? "replace" : "push"](`/dashboard/ai-studio${next.size ? `?${next}` : ""}`, {
-      scroll: false,
-    });
+    updateConversationUrl(id, replace);
     composer.current?.focus();
   }
   async function respond(request) {
     followReply.current = true;
-    function showStatus(label) {
-      setRunStatus({ conversationId: request.id, messageId: request.messageId, label, text: "", commentary: [] });
-    }
     const execution = { ...request, attemptId: crypto.randomUUID(), controller: new AbortController() };
     activeRun.current = execution;
     setStoppedRun(null);
-    showStatus(readingMessage);
+    setRunStatus({
+      conversationId: request.id, messageId: request.messageId,
+      label: readingMessage, text: "", commentary: [],
+    });
     try {
       const result = await runAiMessage(request.id, request.messageId, {
         attemptId: execution.attemptId,
@@ -351,33 +359,39 @@ export default function AiStudio() {
     saving.current = true;
     setSavingState(true);
     setSendError("");
+    setPendingSend(request);
+    setDrafts(current => ({ ...current, [key]: "" }));
+    setRunStatus({
+      conversationId: request.id, messageId: request.messageId,
+      label: "Mengirim pesan…", text: "", commentary: [], awaitingSave: true,
+    });
     try {
-      const result = await sendMutation.mutateAsync(request);
-      setDrafts((current) => ({ ...current, [key]: "" }));
+      const { data: { conversation, message } } = await sendMutation.mutateAsync(request);
       delete attempts.current[key];
-      if (!activeId) {
-        client.setQueryData(queryKeys.aiMessages(result.data.conversation.id), {
-          pages: [
-            {
-              data: {
-                conversation: result.data.conversation,
-                messages: [result.data.message],
-              },
-              meta: { nextCursor: null },
-            },
-          ],
-          pageParams: [null],
-        });
-        const next = new URLSearchParams(params.toString());
-        next.set("conversation", result.data.conversation.id);
-        router.push(`/dashboard/ai-studio?${next}`, { scroll: false });
+      client.setQueryData(queryKeys.aiMessages(conversation.id), cached => {
+        const [firstPage, ...olderPages] = cached?.pages ?? [];
+        const savedMessages = firstPage?.data.messages ?? [];
+        return {
+          pages: [{
+            data: { conversation, messages: savedMessages.some(item => item.id === message.id) ? savedMessages : [...savedMessages, message] },
+            meta: firstPage?.meta ?? { nextCursor: null },
+          }, ...olderPages],
+          pageParams: cached?.pageParams ?? [null],
+        };
+      });
+      if (request.create && window.location.pathname === "/dashboard/ai-studio" &&
+          !new URLSearchParams(window.location.search).get("conversation")) {
+        updateConversationUrl(conversation.id);
+        void client.invalidateQueries({ queryKey: [...queryKeys.ai, "conversations"] });
       }
-      await client.invalidateQueries({ queryKey: queryKeys.ai });
       await respond(request);
       composer.current?.focus();
     } catch (error) {
+      setRunStatus(null);
+      if (attempts.current[key] === request) setDrafts(current => ({ ...current, [key]: draft }));
       setSendError(error.message);
     } finally {
+      setPendingSend(null);
       saving.current = false;
       setSavingState(false);
     }
@@ -644,14 +658,14 @@ export default function AiStudio() {
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-8 sm:px-8"
           aria-live="polite"
         >
-          {activeId ? (
+          {displayedId ? (
             <div className="mx-auto flex max-w-[760px] flex-col gap-5">
               {!validId && (
                 <p role="alert" className="text-sm text-danger">
                   Percakapan tidak ditemukan.
                 </p>
               )}
-              {validId && history.isPending && (
+              {validId && history.isPending && !visiblePending && (
                 <SkeletonGroup label="Memuat pesan…">
                   <div className="grid gap-4">
                     <Skeleton className="ml-auto h-10 w-2/5 rounded-card" />
@@ -821,15 +835,15 @@ export default function AiStudio() {
                 NobNob AI
               </span>
               <button
-                key={runStatus ? "stop" : "send"}
-                type={runStatus ? "button" : "submit"}
-                aria-label={runStatus ? "Hentikan jawaban" : "Kirim pesan"}
-                onClick={runStatus ? stopResponse : undefined}
-                disabled={runStatus ? stopping : !draft.trim() || busy || unavailable}
+                key={canStopReply ? "stop" : "send"}
+                type={canStopReply ? "button" : "submit"}
+                aria-label={canStopReply ? "Hentikan jawaban" : "Kirim pesan"}
+                onClick={canStopReply ? stopResponse : undefined}
+                disabled={canStopReply ? stopping : !draft.trim() || busy || unavailable}
                 className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover disabled:cursor-default disabled:opacity-35"
               >
                 <Icon className="size-[18px]">
-                  {runStatus ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /> :
+                  {canStopReply ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /> :
                     <path d="m5 12 7-7 7 7M12 5v14" />}
                 </Icon>
               </button>
