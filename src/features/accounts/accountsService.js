@@ -103,9 +103,22 @@ export function createAccountsService({ repository: repo, provider, config, cach
       const tokens = await provider.exchange(code, signal);
       const profile = await provider.profile(tokens.access_token, signal);
       if (profile.open_id !== tokens.open_id) throw reconnect();
-      await repo.save_connection(userId, requestId, tokens.open_id, profile.display_name ?? null,
+      const status = await repo.offer_connection(userId, requestId, tokens.open_id, profile.display_name ?? null,
         safeHttps(profile.avatar_url), tokens.expires_at, cipher.encrypt(tokens, userId, tokens.open_id), tokens.scopes);
-      clearCache();
+      if (status === "connected") clearCache();
+      return status;
+    },
+    async recovery(binding, sessionId) {
+      if (!sessionId || !/^[A-Za-z0-9_-]{43}$/.test(binding ?? "")) return null;
+      return repo.read_recovery(userId, hashSecret(binding + ":" + sessionId));
+    },
+    async resolveRecovery({ id, confirm, binding, sessionId }) {
+      if (!sessionId || !/^[A-Za-z0-9_-]{43}$/.test(binding ?? "")) {
+        throw new ApiError(409, "TIKTOK_RECOVERY_EXPIRED", "Permintaan pemulihan berakhir. Hubungkan TikTok kembali.");
+      }
+      await repo.resolve_recovery(userId, id, hashSecret(binding + ":" + sessionId), confirm);
+      if (confirm) clearCache();
+      return { status: confirm ? "connected" : "cancelled" };
     },
     async videos(cursor, signal, linkedPosts) {
       const result = await page(cursor, signal);
@@ -217,18 +230,11 @@ export function createAccountsService({ repository: repo, provider, config, cach
       } else cache.delete(key);
       return true;
     },
-    async disconnect(signal) {
-      const connection = await current();
-      let revoked = !connection?.envelope;
-      try {
-        if (connection?.envelope) {
-          const tokens = cipher.decrypt(connection.envelope, userId, connection.open_id);
-          await provider.revoke(tokens.access_token, signal); revoked = true;
-        }
-      } catch { /* Local disconnect is mandatory even if provider/decryption fails. */ }
-      await repo.disconnect_encrypted(userId); clearCache();
-      return { status: "disconnected", has_token: false, revoked,
-        warning: revoked ? null : "Koneksi NobNob sudah diputus. Periksa dan cabut izin NobNob melalui pengaturan TikTok." };
+    async disconnect() {
+      await repo.disconnect_encrypted(userId);
+      clearCache();
+      return { status: "disconnected", has_token: false, revoked: false,
+        warning: "Koneksi NobNob sudah diputus. Anda dapat mencabut izin NobNob melalui pengaturan TikTok." };
     },
   };
 }
