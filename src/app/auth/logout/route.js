@@ -1,4 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
+import { z } from 'zod'
+import { DEVICE_COOKIE, disableDevice, remindersConfigured } from '@/features/reminders/database'
 
 export async function POST(request) {
   const originHeader = request.headers.get('origin')
@@ -19,6 +21,11 @@ export async function POST(request) {
 
   try {
     const supabase = await createClient()
+    const device = z.uuid().safeParse(request.cookies.get(DEVICE_COOKIE)?.value)
+    if (device.success && remindersConfigured()) {
+      const { data } = await supabase.auth.getClaims()
+      if (data?.claims?.sub) await disableDevice(data.claims.sub, device.data)
+    }
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) throw error
   } catch (error) {
@@ -28,6 +35,9 @@ export async function POST(request) {
   }
   return new Response(null, {
     status: 303,
-    headers: { Location: '/login', 'Cache-Control': 'private, no-store' },
+    headers: {
+      Location: '/login', 'Cache-Control': 'private, no-store',
+      'Set-Cookie': DEVICE_COOKIE + '=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+    },
   })
 }

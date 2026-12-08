@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/requireUser";
 import { ApiError, failure, readJson, verifyOrigin } from "@/lib/api/errors";
 import { createAgentRepository } from "@/features/ai/agentRepository";
+import { startRemindersAfterResponse } from "@/features/reminders/start";
 import { runAgent } from "@/features/ai/agentRun";
 
 export async function POST(request, { params }) {
@@ -120,6 +121,7 @@ export async function POST(request, { params }) {
           });
           await flush();
           send("done", result);
+          if (turn.proposal) startRemindersAfterResponse(context.user.id);
         } catch (error) {
           await repository.fail(lease).catch(() => {});
           const publicError = [run.signal.reason, error, error.cause].find(cause => cause instanceof ApiError);

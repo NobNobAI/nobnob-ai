@@ -74,7 +74,7 @@ Buka [localhost:3000](http://localhost:3000). Gunakan `npm run dev` jika perlu m
 | AI Studio | Isi `AI_DATABASE_URL` dan `AI_PROVIDER_KEY_ENCRYPTION_KEY`. Setelah login, buka **Settings → AI Studio**, simpan endpoint HTTPS publik, model yang mendukung function calling, dan API key milikmu. Jalankan **Tes Koneksi**. |
 | Prediksi | Isi `AI_PREDICTION_BASE_URL` dengan origin FastAPI dan samakan `AI_PREDICTION_API_KEY` pada server web dan server model. Sambungkan akun TikTok yang punya histori video publik. |
 
-`TIKTOK_DATABASE_URL` dan `AI_DATABASE_URL` memakai role backend berbeda pada database Supabase yang sama. Buat kunci enkripsi terpisah dengan `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Gunakan `TIKTOK_DATABASE_CA` atau `AI_DATABASE_CA` jika koneksi PostgreSQL memerlukan CA khusus. Simpan kredensial dan kunci server di environment. Lihat [.env.example](.env.example) untuk daftar lengkap.
+`TIKTOK_DATABASE_URL` dan `AI_DATABASE_URL` memakai role backend berbeda pada database Supabase yang sama. Buat kunci enkripsi terpisah dengan `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Gunakan `SUPABASE_DATABASE_CA` jika koneksi PostgreSQL pada host Supabase yang sama memerlukan CA khusus. Simpan kredensial dan kunci server di environment. Lihat [.env.example](.env.example) untuk daftar lengkap.
 
 ### Performa konten
 

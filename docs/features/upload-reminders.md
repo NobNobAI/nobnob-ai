@@ -1,0 +1,22 @@
+# Pengingat unggah
+
+Pengguna mengaktifkan Web Push di Settings. NobNob mengirim pengingat untuk semua Post Terjadwal pada 10 menit sebelum jadwal dan saat jadwal tiba. Jika waktu unggah kurang dari 10 menit lagi, pengingat pertama dipicu setelah penyimpanan jadwal. Tautan notifikasi membuka detail Post.
+
+## Penerapan
+
+1. Review dan terapkan migrasi [pengingat unggah](../../sql/20261208000200_nobnob_upload_reminders.sql) di proyek uji. Migrasi menyiapkan jadwal masa depan yang sudah ada.
+2. Aktifkan login untuk role `nobnob_reminder_backend` dengan password yang disimpan di pengelola rahasia. Gunakan role itu di `REMINDER_DATABASE_URL`. Untuk Supabase Transaction Pooler, pola username-nya `nobnob_reminder_backend.PROJECT_REF`. Gunakan `SUPABASE_DATABASE_CA` jika host memerlukan CA khusus. Jika `TIKTOK_DATABASE_CA` sudah diisi dan kedua URL memakai hostname pooler yang sama, pengingat bisa memakai nilai tersebut tanpa duplikasi.
+3. Buat satu pasang kunci dengan `npx web-push generate-vapid-keys`. Isi `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, dan `WEB_PUSH_SUBJECT` pada deployment uji. Simpan pasangan kunci secara stabil. Penggantian kunci perlu pendaftaran ulang perangkat.
+4. Jalankan di deployment Vercel uji dan aktifkan pengingat dari Settings. iPhone dan iPad memerlukan NobNob dari Layar Utama. Cek dua notifikasi ketika tab ditutup, jadwal dekat, jadwal diubah, logout, serta pembatalan pengingat kedua setelah Post diunggah.
+
+## Status dan pengiriman ulang
+
+Trigger database mencatat satu versi aktif per Post. Aplikasi memulai workflow setelah transaksi Post selesai atau setelah pengguna mengaktifkan pengingat. Jika pendaftaran workflow gagal, Post tetap tersimpan dan pengingat dapat dijadwalkan ulang di Settings. Alur tidak memerlukan Supabase Cron. Sebelum setiap pengiriman database memeriksa versi jadwal, status, preferensi, dan perangkat. Pengingat saat waktunya unggah memiliki toleransi dua menit untuk keterlambatan sementara.
+
+Workflow menyimpan ID Post dan versi jadwal. Pengiriman menggunakan kunci PostgreSQL per perangkat, versi, dan jenis pengingat. Jika layanan push menerima pesan tetapi respons atau penyimpanan status terputus, pengulangan bisa sampai ke perangkat. Tag Web Push yang sama mengganti notifikasi sejenis yang masih tampil. Perangkat bisa menunda tampilan notifikasi menurut kebijakan sistemnya.
+
+Pada deployment uji, ukur Workflow Events, Workflow Data Written, dan selisih waktu pemicu. Gunakan tarif [Vercel Workflows](https://vercel.com/docs/workflows/pricing) untuk proyeksi biaya produksi.
+
+## Pengembangan di Windows
+
+Turbopack membuat junction untuk dependensi Workflow SDK saat build. Jika workspace berada di drive exFAT, gunakan checkout pada drive NTFS untuk menjalankan build dan pengujian browser. Verifikasi lokal di drive C berformat NTFS berhasil.
