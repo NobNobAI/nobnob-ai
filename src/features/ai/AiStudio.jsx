@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useInfiniteQuery,
   useMutation,
@@ -14,6 +14,7 @@ import { uuidSchema, sendMessageSchema } from "./aiSchema";
 import RenameConversation from "./RenameConversation";
 import DeleteConversation from "./DeleteConversation";
 import ChatMarkdown from "./ChatMarkdown";
+import { PostReviewCard, PredictionCard } from "./AiMessageCards";
 import { Skeleton, SkeletonGroup, SkeletonRows } from "@/components/Skeleton";
 
 function Icon({ children, className = "size-5" }) {
@@ -39,7 +40,7 @@ const toolStatus = {
   read_web_page: "Membaca sumber…",
   get_performance_summary: "Merangkum performa konten…",
   get_trending_topics: "Mencari topik yang sedang tren…",
-  predict_content_performance: "Menghitung potensi tayangan…",
+  predict_content_performance: "Menguji prediksi performa…",
   search_posts: "Mencari postingan yang cocok…",
   get_post: "Membaca detail postingan…",
   get_content_schedule: "Mengecek kalender konten…",
@@ -53,11 +54,29 @@ const toolStatus = {
 };
 const readingMessage = "Membaca pesan…";
 
-const approveProposalLabel = {
-  create_post: "Simpan ke Posts",
-  update_post: "Simpan perubahan",
-  delete_post: "Hapus Post",
-};
+function updateConversationUrl(id, replace = false) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("conversation", id);
+  else url.searchParams.delete("conversation");
+  window.history[replace ? "replaceState" : "pushState"](null, "", url);
+}
+
+function readLastConversation(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveLastConversation(key, id) {
+  try {
+    if (id) window.localStorage.setItem(key, id);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // The URL still controls the conversation if browser storage is blocked.
+  }
+}
 
 const starters = [
   {
@@ -91,11 +110,11 @@ const starters = [
 ];
 
 export default function AiStudio() {
-  const router = useRouter();
   const params = useSearchParams();
   const activeId = params.get("conversation") || null;
   const validId = !activeId || uuidSchema.safeParse(activeId).success;
   const { queryKeys, user } = useWorkspace();
+  const lastConversationKey = `nobnob:ai-studio:last-conversation:${user.id}`;
   const client = useQueryClient();
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState("");
@@ -105,7 +124,9 @@ export default function AiStudio() {
   const [deleteSession, setDeleteSession] = useState(null);
   const [sessionMenu, setSessionMenu] = useState(null);
   const [sendError, setSendError] = useState("");
+  const [pendingSend, setPendingSend] = useState(null);
   const [runStatus, setRunStatus] = useState(null);
+  const [predictionsBySession, setPredictionsBySession] = useState({});
   const [runRetry, setRunRetry] = useState(null);
   const [stopping, setStopping] = useState(false);
   const [stoppedRun, setStoppedRun] = useState(null);
@@ -118,6 +139,7 @@ export default function AiStudio() {
   const scrollState = useRef({ id: null, last: null, prepend: null });
   const attempts = useRef({});
   const saving = useRef(false);
+  const restoredConversation = useRef(null);
   const key = activeId || "new";
   const draft = drafts[key] || "";
   useEffect(() => {
@@ -170,7 +192,34 @@ export default function AiStudio() {
     ).values(),
   ];
   const active = history.data?.pages[0]?.data.conversation;
+  const historyErrorStatus = history.error?.status;
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("conversation")) return;
+    const savedId = readLastConversation(lastConversationKey);
+    if (!savedId) return;
+    if (!uuidSchema.safeParse(savedId).success) {
+      saveLastConversation(lastConversationKey, null);
+      return;
+    }
+    restoredConversation.current = savedId;
+    updateConversationUrl(savedId, true);
+  }, [lastConversationKey]);
+  useEffect(() => {
+    if (!activeId) return;
+    if (historyErrorStatus === 404) {
+      if (readLastConversation(lastConversationKey) === activeId) saveLastConversation(lastConversationKey, null);
+      if (restoredConversation.current === activeId) {
+        restoredConversation.current = null;
+        updateConversationUrl(null, true);
+      }
+    } else if (active?.id === activeId) {
+      saveLastConversation(lastConversationKey, activeId);
+    }
+  }, [active?.id, activeId, historyErrorStatus, lastConversationKey]);
+  const displayedId = activeId ?? (pendingSend?.create ? pendingSend.id : null);
+  const visiblePending = pendingSend?.id === displayedId ? pendingSend : null;
   const activeProposal = history.data?.pages[0]?.meta.activeProposal;
+  const sessionPredictions = predictionsBySession[activeId];
   const messages = [
     ...new Map(
       (
@@ -180,27 +229,31 @@ export default function AiStudio() {
       ).map((item) => [item.id, item]),
     ).values(),
   ];
+  if (visiblePending && !messages.some(message => message.id === visiblePending.messageId)) {
+    messages.push({ id: visiblePending.messageId, role: "user", content: visiblePending.content });
+  }
   const latestMessage = messages.at(-1);
   const lastId = latestMessage?.stopped ? latestMessage.reply_to : latestMessage?.id;
   const stoppedLocally = stoppedRun?.id === activeId && stoppedRun.messageId === lastId;
   const retryStopped = latestMessage?.stopped || stoppedLocally;
   const showRunBubble = runStatus !== null &&
-    runStatus.conversationId === activeId && runStatus.messageId === lastId;
+    runStatus.conversationId === displayedId && runStatus.messageId === lastId;
+  const canStopReply = showRunBubble && !runStatus.awaitingSave;
   const streamedText = showRunBubble ? runStatus.text : "";
   const streamedCommentary = showRunBubble ? runStatus.commentary : null;
   useLayoutEffect(() => {
     const element = scroll.current;
-    if (!element || !history.data) return;
+    if (!element) return;
     const state = scrollState.current;
-    if (state.id !== activeId) element.scrollTop = element.scrollHeight;
+    if (state.id !== displayedId) element.scrollTop = element.scrollHeight;
     else if (state.prepend) {
       element.scrollTop =
         state.prepend.top + element.scrollHeight - state.prepend.height;
       state.prepend = null;
     } else if (state.last !== lastId || showRunBubble) element.scrollTop = element.scrollHeight;
-    state.id = activeId;
+    state.id = displayedId;
     state.last = lastId;
-  }, [activeId, lastId, history.data, showRunBubble]);
+  }, [displayedId, lastId, history.data, showRunBubble]);
   useLayoutEffect(() => {
     const element = scroll.current;
     if ((streamedText || streamedCommentary?.length) && element && followReply.current) element.scrollTop = element.scrollHeight;
@@ -211,26 +264,23 @@ export default function AiStudio() {
   }
   function select(id, replace = false) {
     if (saving.current) return;
+    restoredConversation.current = null;
+    if (!id) saveLastConversation(lastConversationKey, null);
     setSendError("");
     setHistoryOpen(false);
     setSessionMenu(null);
-    const next = new URLSearchParams(params.toString());
-    if (id) next.set("conversation", id);
-    else next.delete("conversation");
-    router[replace ? "replace" : "push"](`/dashboard/ai-studio${next.size ? `?${next}` : ""}`, {
-      scroll: false,
-    });
+    updateConversationUrl(id, replace);
     composer.current?.focus();
   }
   async function respond(request) {
     followReply.current = true;
-    function showStatus(label) {
-      setRunStatus({ conversationId: request.id, messageId: request.messageId, label, text: "", commentary: [] });
-    }
     const execution = { ...request, attemptId: crypto.randomUUID(), controller: new AbortController() };
     activeRun.current = execution;
     setStoppedRun(null);
-    showStatus(readingMessage);
+    setRunStatus({
+      conversationId: request.id, messageId: request.messageId,
+      label: readingMessage, text: "", commentary: [],
+    });
     try {
       const result = await runAiMessage(request.id, request.messageId, {
         attemptId: execution.attemptId,
@@ -250,6 +300,12 @@ export default function AiStudio() {
       });
       if (typeof result.content === "string") {
         setRunStatus(current => current && { ...current, text: result.content, commentary: result.commentary ?? current.commentary });
+      }
+      if (result.assistant_message_id && result.predictions?.length) {
+        setPredictionsBySession(current => ({
+          ...current,
+          [request.id]: { ...current[request.id], [result.assistant_message_id]: result.predictions },
+        }));
       }
       setRunRetry(null);
       if (result.posts_changed) await invalidatePosts(client, user.id);
@@ -348,33 +404,39 @@ export default function AiStudio() {
     saving.current = true;
     setSavingState(true);
     setSendError("");
+    setPendingSend(request);
+    setDrafts(current => ({ ...current, [key]: "" }));
+    setRunStatus({
+      conversationId: request.id, messageId: request.messageId,
+      label: "Mengirim pesan…", text: "", commentary: [], awaitingSave: true,
+    });
     try {
-      const result = await sendMutation.mutateAsync(request);
-      setDrafts((current) => ({ ...current, [key]: "" }));
+      const { data: { conversation, message } } = await sendMutation.mutateAsync(request);
       delete attempts.current[key];
-      if (!activeId) {
-        client.setQueryData(queryKeys.aiMessages(result.data.conversation.id), {
-          pages: [
-            {
-              data: {
-                conversation: result.data.conversation,
-                messages: [result.data.message],
-              },
-              meta: { nextCursor: null },
-            },
-          ],
-          pageParams: [null],
-        });
-        const next = new URLSearchParams(params.toString());
-        next.set("conversation", result.data.conversation.id);
-        router.push(`/dashboard/ai-studio?${next}`, { scroll: false });
+      client.setQueryData(queryKeys.aiMessages(conversation.id), cached => {
+        const [firstPage, ...olderPages] = cached?.pages ?? [];
+        const savedMessages = firstPage?.data.messages ?? [];
+        return {
+          pages: [{
+            data: { conversation, messages: savedMessages.some(item => item.id === message.id) ? savedMessages : [...savedMessages, message] },
+            meta: firstPage?.meta ?? { nextCursor: null },
+          }, ...olderPages],
+          pageParams: cached?.pageParams ?? [null],
+        };
+      });
+      if (request.create && window.location.pathname === "/dashboard/ai-studio" &&
+          !new URLSearchParams(window.location.search).get("conversation")) {
+        updateConversationUrl(conversation.id);
+        void client.invalidateQueries({ queryKey: [...queryKeys.ai, "conversations"] });
       }
-      await client.invalidateQueries({ queryKey: queryKeys.ai });
       await respond(request);
       composer.current?.focus();
     } catch (error) {
+      setRunStatus(null);
+      if (attempts.current[key] === request) setDrafts(current => ({ ...current, [key]: draft }));
       setSendError(error.message);
     } finally {
+      setPendingSend(null);
       saving.current = false;
       setSavingState(false);
     }
@@ -399,6 +461,7 @@ export default function AiStudio() {
     setSavingState(true);
     try {
       await aiRequest(`/${id}`, { method: "DELETE" });
+      if (readLastConversation(lastConversationKey) === id) saveLastConversation(lastConversationKey, null);
       await client.cancelQueries({ queryKey: queryKeys.aiMessages(id) });
       client.removeQueries({ queryKey: queryKeys.aiMessages(id) });
       const listKey = [...queryKeys.ai, "conversations"];
@@ -407,6 +470,7 @@ export default function AiStudio() {
         pages: cached.pages.map(page => ({ ...page, data: page.data.filter(session => session.id !== id) })),
       }));
       setDrafts(current => Object.fromEntries(Object.entries(current).filter(([sessionId]) => sessionId !== id)));
+      setPredictionsBySession(current => Object.fromEntries(Object.entries(current).filter(([sessionId]) => sessionId !== id)));
       delete attempts.current[id];
       setRunRetry(current => current?.id === id ? null : current);
       setDeleteSession(null);
@@ -640,14 +704,14 @@ export default function AiStudio() {
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-8 sm:px-8"
           aria-live="polite"
         >
-          {activeId ? (
+          {displayedId ? (
             <div className="mx-auto flex max-w-[760px] flex-col gap-5">
               {!validId && (
                 <p role="alert" className="text-sm text-danger">
                   Percakapan tidak ditemukan.
                 </p>
               )}
-              {validId && history.isPending && (
+              {validId && history.isPending && !visiblePending && (
                 <SkeletonGroup label="Memuat pesan…">
                   <div className="grid gap-4">
                     <Skeleton className="ml-auto h-10 w-2/5 rounded-card" />
@@ -689,37 +753,21 @@ export default function AiStudio() {
                   className={`${message.role === "user" ? "ml-auto rounded-2xl rounded-br-sm bg-sidebar px-4 py-2 whitespace-pre-wrap" : "mr-auto w-full"} max-w-[90%] wrap-anywhere text-sm leading-6`}
                 >
                   {message.role === "user" ? message.content :
-                    <div className={message.id === activeProposal?.messageId ? "rounded-2xl border border-border bg-surface p-4" : undefined}>
+                    <div>
                       {message.stopped && <p className="mb-1 text-xs font-medium text-muted">Dihentikan</p>}
                       {message.commentary?.map(text => (
                         <div key={text} className="mb-2 text-muted"><ChatMarkdown content={text} /></div>
                       ))}
                       <ChatMarkdown content={message.content} />
                     </div>}
-                  {message.id === activeProposal?.messageId &&
-                    Object.hasOwn(approveProposalLabel, activeProposal.kind) && (
-                      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => decideProposal(message.id, "approve")}
-                          className={`cursor-pointer rounded-control px-3 py-1.5 text-xs font-semibold disabled:cursor-default disabled:opacity-50 ${
-                            activeProposal.kind === "delete_post" ? "bg-danger-soft text-danger" : "bg-primary text-primary-foreground hover:bg-primary-hover"
-                          }`}
-                        >
-                          {approveProposalLabel[activeProposal.kind]}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => decideProposal(message.id, "cancel")}
-                          className="cursor-pointer rounded-control border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:cursor-default disabled:opacity-50"
-                        >
-                          Batalkan
-                        </button>
-                      </div>
-                    )}
-
+                  {(sessionPredictions?.[message.id]?.length || message.id === activeProposal?.messageId) ? (
+                    <div className="mt-4 grid min-w-0 gap-4">
+                      {sessionPredictions?.[message.id]?.map((result, index) => <PredictionCard key={index} result={result} />)}
+                      {message.id === activeProposal?.messageId && (
+                        <PostReviewCard proposal={activeProposal} busy={busy} onDecision={decideProposal} />
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               ))}
               {showRunBubble && (
@@ -833,15 +881,15 @@ export default function AiStudio() {
                 NobNob AI
               </span>
               <button
-                key={runStatus ? "stop" : "send"}
-                type={runStatus ? "button" : "submit"}
-                aria-label={runStatus ? "Hentikan jawaban" : "Kirim pesan"}
-                onClick={runStatus ? stopResponse : undefined}
-                disabled={runStatus ? stopping : !draft.trim() || busy || unavailable}
+                key={canStopReply ? "stop" : "send"}
+                type={canStopReply ? "button" : "submit"}
+                aria-label={canStopReply ? "Hentikan jawaban" : "Kirim pesan"}
+                onClick={canStopReply ? stopResponse : undefined}
+                disabled={canStopReply ? stopping : !draft.trim() || busy || unavailable}
                 className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover disabled:cursor-default disabled:opacity-35"
               >
                 <Icon className="size-[18px]">
-                  {runStatus ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /> :
+                  {canStopReply ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /> :
                     <path d="m5 12 7-7 7 7M12 5v14" />}
                 </Icon>
               </button>

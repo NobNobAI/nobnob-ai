@@ -1,17 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { fromWibInput, predictionHashtagCount } from "../posts/postSchema.js";
 
-const unavailable = () => ({ status: 503, code: "PREDICTION_UNAVAILABLE", error: "Model prediksi belum dapat diakses. Coba lagi nanti." });
-const insufficient = () => ({ status: 409, code: "PREDICTION_HISTORY_INSUFFICIENT", error: "Histori belum cukup. Diperlukan minimal 5 video yang memenuhi syarat prediksi." });
-const pending = () => ({ status: 409, code: "PREDICTION_BASELINE_PENDING", error: "Skor pembanding sedang diproses. Coba hitung lagi sebentar lagi." });
+export const PREDICTION_COMPARISON_COUNT = 10;
 
-export function predictionMatchesPost(prediction, post) {
-  return Boolean(prediction?.label) &&
-    post.duration_seconds === prediction.duration_seconds &&
-    (!post.scheduled_at || Date.parse(post.scheduled_at) === Date.parse(prediction.scheduled_at)) &&
-    predictionHashtagCount(post.hashtags, post.caption) === prediction.hashtag_count &&
-    post.caption === prediction.caption;
-}
+const unavailable = () => ({ status: 503, code: "PREDICTION_UNAVAILABLE", error: "Model prediksi belum dapat diakses. Coba lagi nanti." });
+const insufficient = () => ({
+  status: 409, code: "PREDICTION_HISTORY_INSUFFICIENT",
+  error: `Histori belum cukup. Prediksi memerlukan ${PREDICTION_COMPARISON_COUNT} video TikTok yang memenuhi syarat.`,
+});
+const pending = () => ({ status: 409, code: "PREDICTION_BASELINE_PENDING", error: "Skor pembanding sedang diproses. Coba hitung lagi sebentar lagi." });
 
 function modelEndpoint(baseUrl, key) {
   if (!baseUrl || !key) return null;
@@ -70,8 +67,9 @@ function comparisonInputs(history, endpoint) {
     return [{ id: video.id, timestamp, input: modelInput({
       duration_seconds: video.duration_seconds, hashtag_count: hashtagCount, caption,
     }, timestamp) }];
-  }).sort((left, right) => right.timestamp - left.timestamp || right.id.localeCompare(left.id)).slice(0, 10);
-  if (videos.length < 5) return insufficient();
+  }).sort((left, right) => right.timestamp - left.timestamp || right.id.localeCompare(left.id))
+    .slice(0, PREDICTION_COMPARISON_COUNT);
+  if (videos.length < PREDICTION_COMPARISON_COUNT) return insufficient();
   const fingerprint = createHash("sha256").update(JSON.stringify([endpoint, rates, videos])).digest("hex");
   return { videos, rates, fingerprint };
 }
@@ -159,7 +157,7 @@ export async function predict(
     const label = scaledScore > baseline.median * 11 ? "Berpotensi Naik"
       : scaledScore < baseline.median * 9 ? "Berpotensi Turun" : "Berpotensi Stabil";
     return {
-      prediction_id: randomUUID(), duration_seconds: input.duration_seconds, scheduled_at: target,
+      duration_seconds: input.duration_seconds, scheduled_at: target,
       hashtag_count: input.hashtag_count, caption: input.caption ?? "",
       label, eligible_videos: history.summary.eligible_videos, comparison_video_count: baseline.count,
       warnings: Array.isArray(result.warnings)

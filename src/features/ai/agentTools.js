@@ -2,7 +2,7 @@ import { createTool } from "react-agent-js";
 import { accountsService } from "../accounts/server";
 import { createPostsService } from "../posts/postsService";
 import { createPostSchema, updatePostSchema, idSchema, preparePost, fromWibInput, toWibInput } from "../posts/postSchema";
-import { predict, predictionMatchesPost } from "./agentPrediction";
+import { predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
 import { createArticleReader, createWebSearch } from "./webResearch";
 import { createAnalyticsService } from "../../utils/analytics/service";
@@ -17,14 +17,11 @@ const postFields = {
   duration_seconds: { type: ["integer", "null"], minimum: 1, maximum: 359999 },
   scheduled_at: { type: ["string", "null"], description: "ISO 8601 dengan zona waktu +07:00" },
   status: { enum: ["draft", "scheduled", "uploaded"] },
-  prediction_id: { ...string, description: "ID dari hasil tool prediksi yang relevan." },
 };
 
-export function buildAgentTools({ user, supabase }, history, onTool = () => {}) {
+export function buildAgentTools({ user, supabase }, onTool = () => {}) {
   const posts = createPostsService(supabase, user.id);
   const predictions = [];
-  const knownPredictions = history.flatMap(row => row.response_state?.predictions ?? [])
-    .filter(prediction => prediction.comparison_video_count >= 5);
   let proposal;
   let trendSource;
   let calls = 0;
@@ -51,39 +48,24 @@ export function buildAgentTools({ user, supabase }, history, onTool = () => {}) 
     });
   }
   async function propose(name, args) {
-    const { post_id: postId, prediction_id: predictionId, ...input } = args;
+    const { post_id: postId, ...input } = args;
     const creating = name === "create_post";
-    if (creating && !predictionId)
-      return { error: "Hitung prediksi performa untuk ide ini sebelum menyiapkan Post." };
-
     const previous = postId ? await posts.get(idSchema.parse(postId)) : null;
-    let changes;
-    if (creating) changes = preparePost(createPostSchema.parse(input));
-    if (name === "update_post") {
-      changes = predictionId && !Object.keys(input).length ? {} : preparePost(updatePostSchema.parse(input), previous);
+    const prepared = creating ? preparePost(createPostSchema.parse(input)) :
+      name === "update_post" ? preparePost(updatePostSchema.parse(input), previous) : {};
+    const { prediction: stalePrediction, ...changes } = prepared;
+    if (creating && changes.status === "scheduled" && !(Date.parse(changes.scheduled_at) > Date.now())) {
+      return { error: "Pilih jadwal unggah yang masih akan datang." };
     }
-
-    if (predictionId) {
-      const result = [...knownPredictions, ...predictions].find(item => item.prediction_id === predictionId);
-      const post = { ...previous, ...changes };
-      if (creating && (!input.scheduled_at || !(Date.parse(result?.scheduled_at) > Date.now())))
-        return { error: "Gunakan hasil prediksi yang valid dan waktu rencana unggah mendatang untuk Post ini." };
-      // A draft has no saved schedule, but its prediction still uses the planned upload time.
-      if (creating) post.scheduled_at = input.scheduled_at;
-      if (!predictionMatchesPost(result, post))
-        return { error: "Prediksi tidak cocok dengan durasi, jadwal, hashtag, atau caption Post. Hitung ulang." };
-      changes.prediction = {
-        status: "ready", label: result.label,
-        scheduled_at: result.scheduled_at, eligible_videos: result.eligible_videos,
-        comparison_video_count: result.comparison_video_count,
-      };
-    }
-    const display = Object.fromEntries(Object.entries(changes ?? {}).filter(([key, value]) =>
+    const display = Object.fromEntries(Object.entries(changes).filter(([key, value]) =>
       previous ? JSON.stringify(value) !== JSON.stringify(previous[key]) : value !== null && value !== "",
     ));
     if (name === "update_post" && !Object.keys(display).length) return { error: "Tidak ada perubahan pada Post." };
-    if (typeof display.scheduled_at === "string") display.scheduled_at = toWibInput(display.scheduled_at).replace("T", " ") + " WIB";
-    proposal = { tool: name, post_id: postId, version: previous?.updated_at, title: previous?.title ?? changes?.title, changes, display };
+    proposal = {
+      tool: name, post_id: postId, version: previous?.updated_at,
+      title: previous?.title ?? changes.title, changes, display,
+      ...(stalePrediction && { invalidate_prediction: true }),
+    };
     return { approval_required: true };
   }
   const tools = [
@@ -161,16 +143,22 @@ export function buildAgentTools({ user, supabase }, history, onTool = () => {}) 
         return video ? { title: post.title, stats: video.metrics, fetched_at: result.fetch_meta.fetched_at } :
           { error: "Video tidak ditemukan di akun TikTok terhubung." };
       }),
-    tool("predict_content_performance", "Bandingkan skor ide dengan median skor model untuk 5–10 video terbaru akun TikTok. Kembalikan label dan jumlah video pembanding.",
+    tool("predict_content_performance", `Bandingkan skor ide dengan median skor model untuk ${PREDICTION_COMPARISON_COUNT} video terbaru yang memenuhi syarat dari histori akun TikTok terhubung. Video pembanding boleh belum ditautkan ke Posts. Kembalikan label dan jumlah video pembanding.`,
       { duration_seconds: { type: "integer", minimum: 10, maximum: 180 }, scheduled_wib: { type: "string", description: "YYYY-MM-DDTHH:MM dalam WIB" },
         hashtag_count: { type: "integer", minimum: 0, maximum: 15 }, caption: { ...string, maxLength: 4000 } },
       ["duration_seconds", "scheduled_wib", "hashtag_count"], false, async (args, signal) => {
         const result = await predict(args, () => accountsService(user.id), signal);
-        if (!result.error) predictions.push(result);
+        signal?.throwIfAborted();
+        if (result.error) {
+          predictions.push({ error: result.error });
+        } else {
+          const { label, duration_seconds, scheduled_at, hashtag_count, comparison_video_count } = result;
+          predictions.push({ label, duration_seconds, scheduled_at, hashtag_count, comparison_video_count });
+        }
         return result;
       }),
-    tool("create_post", "Siapkan usulan untuk versi final saat pengguna meminta membuat atau menyimpan Post. Perlu ID prediksi sukses dan waktu rencana unggah yang sesuai. Penyimpanan tetap memerlukan persetujuan.",
-      postFields, ["title", "status", "duration_seconds", "scheduled_at", "prediction_id"], true, args => propose("create_post", args)),
+    tool("create_post", "Siapkan usulan untuk versi final saat pengguna meminta membuat atau menyimpan Post. Coba prediksi terlebih dahulu. Penyimpanan memerlukan persetujuan.",
+      postFields, ["title", "status"], true, args => propose("create_post", args)),
     tool("update_post", "Siapkan usulan mengedit, menjadwalkan atau membatalkan jadwal Post.", { post_id: id, ...postFields }, ["post_id"], true, args => propose("update_post", args)),
     tool("delete_post", "Siapkan usulan menghapus Post yang disebut pengguna.", { post_id: id }, ["post_id"], true, args => propose("delete_post", args)),
   ];
