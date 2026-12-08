@@ -1,12 +1,13 @@
 import { createTool } from "react-agent-js";
 import { accountsService } from "../accounts/server";
 import { createPostsService } from "../posts/postsService";
-import { createPostSchema, updatePostSchema, idSchema, preparePost, fromWibInput, toWibInput } from "../posts/postSchema";
-import { predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
+import { createPostSchema, updatePostSchema, idSchema, preparePost, toWibInput } from "../posts/postSchema";
+import { compareContentIdeas, ideaComparisonInput, predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
 import { createArticleReader, createWebSearch } from "./webResearch";
 import { createAnalyticsService } from "../../utils/analytics/service";
 import { extractTikTokVideoId } from "../../utils/analytics/aggregation";
+import { isValidYmd, wibDateRangeToUtcBounds } from "../../utils/time/wib";
 
 const string = { type: "string" };
 const id = { type: "string", pattern: "^[a-fA-F0-9-]{36}$" };
@@ -96,10 +97,11 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
         if (!searchLinks.has(url)) return { error: "Gunakan URL dari hasil pencarian di giliran ini." };
         return readArticle(url, signal);
       }),
-    tool("get_performance_summary", "Ringkas performa video tertaut untuk 7 hari, 30 hari, atau rentang tanggal WIB.",
+    tool("get_performance_summary", "Ringkas performa video tertaut untuk 7 hari, 30 hari, atau rentang tanggal inklusif dalam WIB. Untuk bulan, tahun, atau rentang tertentu, gunakan period custom dengan from dan to sesuai permintaan.",
       { period: { enum: ["7d", "30d", "custom"] }, from: windowDate, to: windowDate }, [], false,
-      async ({ period = "30d", from, to }, signal) => {
+      async ({ from, to, period = from || to ? "custom" : "30d" }, signal) => {
         const analytics = createAnalyticsService(supabase, user.id, {
+          includeDailySeries: false,
           fetchLiveMetrics: ({ videoIds, signal: requestSignal }) =>
             accountsService(user.id).videoMetrics(videoIds, requestSignal),
         });
@@ -122,16 +124,23 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
           comparison_video_count: prediction.comparison_video_count,
         } : null };
       }),
-    tool("get_content_schedule", "Baca jadwal konten dalam rentang tanggal WIB inklusif (maksimal 31 hari).",
-      { from: windowDate, to: windowDate }, ["from", "to"], false, async ({ from, to }) => {
-        const start = new Date(fromWibInput(from + "T00:00"));
-        const end = new Date(Date.parse(fromWibInput(to + "T00:00")) + 86400000);
-        if (end <= start || end - start > 31 * 86400000) return { error: "Pilih rentang maksimal 31 hari." };
+    tool("get_content_schedule", "Baca jadwal konten dalam rentang tanggal WIB inklusif, 30 Post per halaman. Jika ada next_page, gunakan rentang yang sama untuk mengambil halaman berikutnya.",
+      { from: windowDate, to: windowDate, page: { type: "integer", minimum: 1 } }, ["from", "to"], false, async ({ from, to, page = 1 }, signal) => {
+        if (!isValidYmd(from) || !isValidYmd(to) || from > to) return { error: "Masukkan rentang tanggal WIB yang valid (YYYY-MM-DD)." };
+        const offset = (page - 1) * 30;
+        if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset + 30)) return { error: "Nomor halaman tidak valid." };
+        const { rangeStartUtcIso, rangeEndExclusiveUtcIso } = wibDateRangeToUtcBounds(from, to);
         const { data, error } = await supabase.from("posts").select("id,title,status,scheduled_at")
-          .eq("user_id", user.id).neq("status", "draft").gte("scheduled_at", start.toISOString())
-          .lt("scheduled_at", end.toISOString()).order("scheduled_at").limit(31);
+          .eq("user_id", user.id).neq("status", "draft").gte("scheduled_at", rangeStartUtcIso)
+          .lt("scheduled_at", rangeEndExclusiveUtcIso).order("scheduled_at").order("id")
+          .range(offset, offset + 30).abortSignal(signal);
         if (error) throw error;
-        return { posts: data.slice(0, 30).map(row => ({ ...row, scheduled_wib: toWibInput(row.scheduled_at) })), has_more: data.length > 30 };
+        const hasMore = data.length > 30;
+        return {
+          posts: data.slice(0, 30).map(row => ({ ...row, scheduled_wib: toWibInput(row.scheduled_at) })),
+          has_more: hasMore,
+          next_page: hasMore ? page + 1 : null,
+        };
       }),
     tool("get_content_performance", "Ambil statistik TikTok aktual untuk Post yang tertaut.",
       { post_id: id }, ["post_id"], false, async ({ post_id: postId }, signal) => {
@@ -143,10 +152,13 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
         return video ? { title: post.title, stats: video.metrics, fetched_at: result.fetch_meta.fetched_at } :
           { error: "Video tidak ditemukan di akun TikTok terhubung." };
       }),
+    tool("compare_content_ideas", "Nilai dan urutkan beberapa ide konten dengan classifier menggunakan histori akun dan jadwal yang sama. Skor dipakai untuk perbandingan internal.",
+      ideaComparisonInput.properties, ideaComparisonInput.required, false,
+      (args, signal) => compareContentIdeas(args, () => accountsService(user.id), signal)),
     tool("predict_content_performance", `Bandingkan skor ide dengan median skor model untuk ${PREDICTION_COMPARISON_COUNT} video terbaru yang memenuhi syarat dari histori akun TikTok terhubung. Video pembanding boleh belum ditautkan ke Posts. Kembalikan label dan jumlah video pembanding.`,
       { duration_seconds: { type: "integer", minimum: 10, maximum: 180 }, scheduled_wib: { type: "string", description: "YYYY-MM-DDTHH:MM dalam WIB" },
-        hashtag_count: { type: "integer", minimum: 0, maximum: 15 }, caption: { ...string, maxLength: 4000 } },
-      ["duration_seconds", "scheduled_wib", "hashtag_count"], false, async (args, signal) => {
+        caption: { ...string, maxLength: 4000 }, hashtags: { ...postFields.hashtags, description: "Daftar hashtag dari versi final. Hashtag yang belum ada di caption ditambahkan sebelum prediksi." } },
+      ["duration_seconds", "scheduled_wib"], false, async (args, signal) => {
         const result = await predict(args, () => accountsService(user.id), signal);
         signal?.throwIfAborted();
         if (result.error) {

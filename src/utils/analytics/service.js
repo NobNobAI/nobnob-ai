@@ -222,10 +222,11 @@ function toSearchParams(input) {
  * Parse and validate `GET /api/analytics` query parameters in WIB (`Asia/Jakarta`).
  * Supports:
  * - `period=7d|30d|custom` (default `30d`; also accepts `preset` alias)
- * - `from=YYYY-MM-DD`, `to=YYYY-MM-DD` (required when `period=custom`, max 90 days, `from <= to`)
+ * - `from=YYYY-MM-DD`, `to=YYYY-MM-DD` (required when `period=custom`, `from <= to`)
+ * Daily chart reports limit custom ranges to 90 days.
  * - `source=live|simulation` (default `live`)
  */
-export function parseAnalyticsQuery(rawSearchParams, now = new Date()) {
+export function parseAnalyticsQuery(rawSearchParams, now = new Date(), { includeDailySeries = true } = {}) {
   const searchParams = toSearchParams(rawSearchParams);
   const rawPeriod = searchParams.get("period") ?? searchParams.get("preset");
   const rawSource = searchParams.get("source");
@@ -275,7 +276,7 @@ export function parseAnalyticsQuery(rawSearchParams, now = new Date()) {
     if (!fields.from && !fields.to) {
       if (fromParam > toParam) {
         fields.to = "Tanggal akhir 'to' tidak boleh lebih awal dari 'from'.";
-      } else if (diffDaysYmd(fromParam, toParam) > MAX_ANALYTICS_RANGE_DAYS) {
+      } else if (includeDailySeries && diffDaysYmd(fromParam, toParam) > MAX_ANALYTICS_RANGE_DAYS) {
         fields.to = `Rentang analitik maksimal ${MAX_ANALYTICS_RANGE_DAYS} hari.`;
       } else {
         fromWib = fromParam;
@@ -379,10 +380,10 @@ function indexLiveMetricsByVideoId(livePayload) {
  */
 export function createAnalyticsService(supabase, userId, options = {}) {
   idSchema.parse(userId);
-  const { fetchLiveMetrics = null } = options;
+  const { fetchLiveMetrics = null, includeDailySeries = true } = options;
 
   async function getReport(searchParams, now = new Date(), signal) {
-    const parsed = parseAnalyticsQuery(searchParams, now);
+    const parsed = parseAnalyticsQuery(searchParams, now, { includeDailySeries });
     if (!parsed.ok) {
       throw new ApiError(
         422,
@@ -410,6 +411,7 @@ export function createAnalyticsService(supabase, userId, options = {}) {
         from: fromWib,
         to: toWib,
         now,
+        includeDailySeries,
       });
 
       return {
@@ -489,6 +491,7 @@ export function createAnalyticsService(supabase, userId, options = {}) {
       from: fromWib,
       to: toWib,
       now,
+      includeDailySeries,
     });
 
     let dataSource = "pending_sync";

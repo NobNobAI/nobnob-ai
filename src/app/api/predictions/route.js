@@ -13,7 +13,7 @@ const inputSchema = z.object({
     catch { return false; }
   }, "Isi rencana upload yang masih akan datang (WIB)."),
   hashtag_count: z.number().int().min(0).max(15, "Gunakan maksimal 15 hashtag."),
-  caption: z.string().max(4000, "Caption maksimal 4.000 karakter."),
+  caption: z.string().max(4000, "Gabungan caption dan hashtag maksimal 4.000 karakter."),
 }).strict();
 
 export const maxDuration = 60;

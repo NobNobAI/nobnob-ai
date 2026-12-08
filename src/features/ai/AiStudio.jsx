@@ -54,6 +54,7 @@ const toolStatus = {
   read_web_page: "Membaca sumber…",
   get_performance_summary: "Merangkum performa konten…",
   get_trending_topics: "Mencari topik yang sedang tren…",
+  compare_content_ideas: "Membandingkan ide konten…",
   predict_content_performance: "Menguji prediksi performa…",
   search_posts: "Mencari postingan yang cocok…",
   get_post: "Membaca detail postingan…",
