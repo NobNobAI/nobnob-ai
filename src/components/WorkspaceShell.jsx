@@ -91,7 +91,7 @@ function Icon({ children, className = "size-[18px]" }) {
 
 function Sidebar({ active, close, user, business, collapsed = false }) {
   const itemStyle =
-    `flex min-h-12 ${collapsed ? "justify-center" : ""} items-center gap-[11px] rounded-control px-[11px] text-[15px]`;
+    `flex h-12 ${collapsed ? "justify-center" : ""} items-center gap-[11px] rounded-control px-[11px] text-[15px]`;
   return (
     <>
       <div
@@ -121,7 +121,8 @@ function Sidebar({ active, close, user, business, collapsed = false }) {
       </div>
       <nav aria-label="Navigasi utama">
         <p
-          className={`${collapsed ? "sr-only" : "mb-[7px] px-[11px] text-[11px] font-bold text-muted"}`}
+          aria-hidden={collapsed || undefined}
+          className={`mb-[7px] h-4 truncate px-[11px] text-[11px] leading-4 font-bold text-muted ${collapsed ? "invisible" : ""}`}
         >
           Ruang kerja
         </p>
@@ -163,20 +164,13 @@ function Sidebar({ active, close, user, business, collapsed = false }) {
         </ul>
       </nav>
       <div className="mt-auto pt-[15px]">
-        <div
-          className={
-            collapsed
-              ? "flex justify-center"
-              : "flex items-center gap-[9px] rounded-[9px] border border-sidebar-border bg-sidebar-surface p-[11px]"
-          }
-        >
-          <Avatar />
-          <div className={collapsed ? "hidden" : "min-w-0 wrap-break-word"}>
+        {!collapsed && (
+          <div className="mb-2 min-w-0 rounded-[9px] border border-sidebar-border bg-sidebar-surface p-[11px] wrap-break-word">
             <p className="text-xs font-bold">{business.name}</p>
             <p className="text-[11px] text-muted">{user.email}</p>
           </div>
-        </div>
-        <LogoutButton className={`${itemStyle} mt-2 w-full text-muted`}>
+        )}
+        <LogoutButton className={`${itemStyle} w-full text-muted`}>
           <Icon>
             <path d="M10 4H4v16h6m1-8h10m-4-4l4 4-4 4" />
           </Icon>
@@ -184,17 +178,6 @@ function Sidebar({ active, close, user, business, collapsed = false }) {
         </LogoutButton>
       </div>
     </>
-  );
-}
-
-function Avatar({ header = false }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-[9px] border border-sidebar-avatar-border text-xs font-bold text-sidebar-avatar-foreground ${header ? "size-[33px] bg-surface" : "size-9 bg-sidebar-surface"}`}
-    >
-      NN
-    </span>
   );
 }
 
@@ -262,7 +245,7 @@ export function WorkspaceShell({ children, user, business }) {
       </dialog>
       <div className="min-w-0">
         <header
-          className={`${isAiStudio ? "min-[761px]:hidden!" : ""} flex h-[54px] items-center justify-between gap-2 border-b border-border px-3 min-[761px]:h-11 min-[761px]:border-0 min-[761px]:px-0`}
+          className={`${isAiStudio ? "min-[761px]:hidden!" : ""} flex h-[54px] items-center border-b border-border px-3 min-[761px]:h-11 min-[761px]:border-0 min-[761px]:px-0`}
         >
           <div className="flex items-center gap-2 text-[13px]">
             <button
@@ -289,7 +272,6 @@ export function WorkspaceShell({ children, user, business }) {
             <NobNobMark className="size-6 min-[761px]:hidden" />
             <strong>{current?.label ?? "NobNob"}</strong>
           </div>
-          <Avatar header />
         </header>
         <main
           id="main-content"

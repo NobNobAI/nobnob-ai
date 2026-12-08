@@ -17,6 +17,20 @@ import ChatMarkdown from "./ChatMarkdown";
 import { PostReviewCard, PredictionCard } from "./AiMessageCards";
 import { Skeleton, SkeletonGroup, SkeletonRows } from "@/components/Skeleton";
 
+function closeSessionMenu() {
+  document.querySelector("[data-session-menu]:popover-open")?.hidePopover();
+}
+
+function positionSessionMenu(event) {
+  const trigger = event.currentTarget;
+  const menu = trigger.popoverTargetElement;
+  const { top, right, bottom } = trigger.getBoundingClientRect();
+  const openAbove = window.innerHeight - bottom < 96;
+  menu.style.right = `${Math.max(8, Math.min(window.innerWidth - 168, window.innerWidth - right))}px`;
+  menu.style.top = openAbove ? "auto" : `${bottom + 4}px`;
+  menu.style.bottom = openAbove ? `${window.innerHeight - top + 4}px` : "auto";
+}
+
 function Icon({ children, className = "size-5" }) {
   return (
     <svg
@@ -122,7 +136,7 @@ export default function AiStudio() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rename, setRename] = useState(null);
   const [deleteSession, setDeleteSession] = useState(null);
-  const [sessionMenu, setSessionMenu] = useState(null);
+
   const [sendError, setSendError] = useState("");
   const [pendingSend, setPendingSend] = useState(null);
   const [runStatus, setRunStatus] = useState(null);
@@ -268,7 +282,7 @@ export default function AiStudio() {
     if (!id) saveLastConversation(lastConversationKey, null);
     setSendError("");
     setHistoryOpen(false);
-    setSessionMenu(null);
+    closeSessionMenu();
     updateConversationUrl(id, replace);
     composer.current?.focus();
   }
@@ -481,6 +495,11 @@ export default function AiStudio() {
     }
     if (id === activeId) select(null, true);
   }
+  useEffect(() => {
+    window.addEventListener("resize", closeSessionMenu);
+    return () => window.removeEventListener("resize", closeSessionMenu);
+  }, []);
+
   const unavailable = !!activeId && (!validId || !active || history.isError);
   return (
     <div className="relative flex h-[calc(100dvh-54px)] min-w-0 overflow-hidden min-[761px]:h-[calc(100dvh-40px)] min-[761px]:rounded-card min-[761px]:border min-[761px]:border-border min-[761px]:bg-surface">
@@ -488,7 +507,7 @@ export default function AiStudio() {
         <button
           type="button"
           aria-label="Tutup riwayat percakapan"
-          onClick={() => setHistoryOpen(false)}
+          onClick={() => { closeSessionMenu(); setHistoryOpen(false); }}
           className="absolute inset-0 z-20 bg-foreground/20 min-[1061px]:hidden"
         />
       )}
@@ -502,7 +521,7 @@ export default function AiStudio() {
           <button
             type="button"
             aria-label="Tutup riwayat"
-            onClick={() => setHistoryOpen(false)}
+            onClick={() => { closeSessionMenu(); setHistoryOpen(false); }}
             className="grid size-9 place-items-center rounded-control text-muted hover:bg-background min-[1061px]:hidden"
           >
             <Icon>
@@ -538,7 +557,7 @@ export default function AiStudio() {
         <p className="mt-7 mb-3 px-2 text-[11px] font-medium text-muted">
           Percakapan
         </p>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto" onScroll={closeSessionMenu}>
           {conversations.isPending && (
             <SkeletonGroup label="Memuat percakapan…" className="px-2">
               <SkeletonRows count={3} />
@@ -569,20 +588,7 @@ export default function AiStudio() {
             {sessions.map((session) => (
               <li
                 key={session.id}
-                className={`flex w-full flex-wrap items-center rounded-control pr-1 transition-colors hover:bg-background ${activeId === session.id ? "bg-accent text-primary" : ""}`}
-                onBlur={event => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) {
-                    setSessionMenu(current => current === session.id ? null : current);
-                  }
-                }}
-                onKeyDown={event => {
-                  if (event.key === "Escape" && sessionMenu === session.id) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    event.currentTarget.querySelector("button[aria-expanded]")?.focus();
-                    setSessionMenu(null);
-                  }
-                }}
+                className={`flex w-full items-center rounded-control pr-1 transition-colors hover:bg-background ${activeId === session.id ? "bg-accent text-primary" : ""}`}
               >
                 <button
                   type="button"
@@ -614,22 +620,22 @@ export default function AiStudio() {
                 <button
                   type="button"
                   aria-label={`Opsi sesi ${session.title}`}
-                  aria-expanded={sessionMenu === session.id}
-                  aria-controls={sessionMenu === session.id ? `ai-session-menu-${session.id}` : undefined}
+                  popoverTarget={`ai-session-menu-${session.id}`}
                   disabled={busy}
-                  onClick={() => setSessionMenu(current => current === session.id ? null : session.id)}
+                  onClick={positionSessionMenu}
                   className="mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-muted hover:bg-sidebar-active disabled:opacity-50"
                 >
                   <Icon className="size-4">
                     <path d="M5 12h.01M12 12h.01M19 12h.01" />
                   </Icon>
                 </button>
-                {sessionMenu === session.id && (
-                  <div id={`ai-session-menu-${session.id}`} className="mx-1 mb-1 grid w-full rounded-control border border-border bg-surface p-1 text-foreground">
+                <div id={`ai-session-menu-${session.id}`} data-session-menu="" popover="auto"
+                  className="fixed inset-auto m-0 w-40 rounded-control border border-border bg-surface p-1 text-foreground shadow-lg">
+                  <div className="grid">
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => { setSessionMenu(null); setRename(session); }}
+                      onClick={() => { closeSessionMenu(); setRename(session); }}
                       className="cursor-pointer rounded-control px-3 py-2 text-left text-xs hover:bg-accent disabled:opacity-50"
                     >
                       Ganti judul
@@ -637,13 +643,13 @@ export default function AiStudio() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => { setSessionMenu(null); setDeleteSession(session); }}
+                      onClick={() => { closeSessionMenu(); setDeleteSession(session); }}
                       className="cursor-pointer rounded-control px-3 py-2 text-left text-xs text-danger hover:bg-danger-soft disabled:opacity-50"
                     >
                       Hapus sesi
                     </button>
                   </div>
-                )}
+                </div>
               </li>
             ))}
           </ul>
