@@ -7,7 +7,7 @@ Implementasi memakai Login Kit Web/Display API untuk sandbox terlebih dahulu. Ha
 1. Pastikan migrasi akses publik, sesi AI dan S1-10 sudah sesuai project tujuan.
 2. Review lalu jalankan seluruh [20261124000200_nobnob_tiktok_accounts.sql](../../sql/20261124000200_nobnob_tiktok_accounts.sql) sebagai postgres. Role nobnob_tiktok_backend tetap dipakai, tetapi EXECUTE fungsi plaintext lama dicabut. Jangan menjalankan ulang migrasi S1-10 setelah migrasi ini.
 3. Preflight menghentikan migrasi bila accounts.token_secret_id masih terisi. Tidak ada penghapusan/conversi token otomatis. Jika sudah ada token legacy, siapkan konversi backend atau putuskan koneksi lama secara terkontrol sebelum melanjutkan. Jangan mengatasi preflight dengan menghapus data tanpa pemeriksaan.
-4. Aktifkan credential role sesuai [petunjuk S1-10](s1-10-tiktok-vault.md). Gunakan pooler dan role khusus, bukan postgres/service_role. Kode backend memakai pg dengan pool satu koneksi dan verifikasi TLS. Jika project memerlukan CA khusus, isi TIKTOK_DATABASE_CA dengan sertifikat CA resmi; jangan mematikan validasi TLS.
+4. Aktifkan credential role sesuai [petunjuk S1-10](s1-10-tiktok-vault.md). Gunakan pooler dan role khusus, bukan postgres/service_role. Kode backend memakai pg dengan pool satu koneksi dan verifikasi TLS. Jika project memerlukan CA khusus, isi SUPABASE_DATABASE_CA dengan sertifikat CA resmi; jangan mematikan validasi TLS.
 5. Konfigurasikan aplikasi sandbox di Developer Portal. Aktifkan Login Kit Web dan Display API, scope user.info.basic serta video.list, dan otorisasi akun uji yang diizinkan sandbox.
 6. Daftarkan callback HTTPS persis https://DOMAIN/api/accounts/tiktok/callback. Untuk pengujian OAuth lokal gunakan origin HTTPS yang sudah didaftarkan, bukan callback HTTP localhost. Pastikan pengaturan origin Google/Supabase yang sudah ada sesuai origin tersebut; jangan mengganti login NobNob dengan login TikTok.
 7. Terapkan [migrasi pemulihan koneksi](../../sql/20261208000100_nobnob_tiktok_recovery.sql) sebelum merilis aplikasi yang memakai alur pemulihan.
@@ -15,7 +15,7 @@ Implementasi memakai Login Kit Web/Display API untuk sandbox terlebih dahulu. Ha
 
 ```env
 TIKTOK_DATABASE_URL=
-TIKTOK_DATABASE_CA=
+SUPABASE_DATABASE_CA=
 TIKTOK_CLIENT_KEY=
 TIKTOK_CLIENT_SECRET=
 TIKTOK_REDIRECT_URI=https://DOMAIN/api/accounts/tiktok/callback

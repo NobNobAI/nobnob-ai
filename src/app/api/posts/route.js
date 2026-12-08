@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireUser } from "@/lib/auth/requireUser";
 import { success, failure, readJson, verifyOrigin } from "@/lib/api/errors";
+import { startRemindersAfterResponse } from "@/features/reminders/start";
 import { createPostsService } from "@/features/posts/postsService";
 
 export async function GET(request) {
@@ -19,13 +20,9 @@ export async function POST(request) {
   try {
     verifyOrigin(request);
     const { supabase, user } = await requireUser();
-    return success(
-      await createPostsService(supabase, user.id).create(
-        await readJson(request),
-      ),
-      {},
-      201,
-    );
+    const post = await createPostsService(supabase, user.id).create(await readJson(request));
+    if (post.status === "scheduled") startRemindersAfterResponse(user.id);
+    return success(post, {}, 201);
   } catch (error) {
     return failure(error);
   }

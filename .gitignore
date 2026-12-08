@@ -54,3 +54,4 @@ next-env.d.ts
 prod-ca-2021.crt
 
 /.ua/
+/.swc

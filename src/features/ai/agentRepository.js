@@ -12,7 +12,7 @@ export function getAiPool() {
     if (!["postgres:", "postgresql:"].includes(url.protocol) ||
       url.username.split(".")[0] !== "nobnob_ai_backend") throw new Error();
     for (const key of [...url.searchParams.keys()]) if (key.startsWith("ssl")) url.searchParams.delete(key);
-    const ca = (process.env.AI_DATABASE_CA || process.env.TIKTOK_DATABASE_CA)?.replace(/\\n/g, "\n");
+    const ca = (process.env.AI_DATABASE_CA || process.env.SUPABASE_DATABASE_CA || process.env.TIKTOK_DATABASE_CA)?.replace(/\\n/g, "\n");
     pool = new pg.Pool({
       connectionString: url.href, max: 2, connectionTimeoutMillis: 5000,
       statement_timeout: 5000, query_timeout: 6000, ssl: { rejectUnauthorized: true, ...(ca && { ca }) },

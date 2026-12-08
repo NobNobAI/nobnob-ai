@@ -13,7 +13,7 @@ export function getTikTokConfig(env = process.env) {
       callback.protocol !== "https:" || callback.username || callback.password || callback.search || callback.hash ||
       callback.pathname !== "/api/accounts/tiktok/callback" ||
       !/^[A-Za-z0-9+/]{43}=$/.test(key) || Buffer.from(key, "base64").length !== 32) throw Error();
-    return { databaseUrl, databaseCa: env.TIKTOK_DATABASE_CA?.replace(/\\n/g, "\n"),
+    return { databaseUrl, databaseCa: (env.TIKTOK_DATABASE_CA || env.SUPABASE_DATABASE_CA)?.replace(/\\n/g, "\n"),
       key, clientKey: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET,
       redirectUri: callback.href, origin: callback.origin };
   } catch { throw unavailable(); }
