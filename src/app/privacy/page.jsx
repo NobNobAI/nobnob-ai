@@ -139,8 +139,8 @@ const sections = [
           statistiknya untuk pemantauan serta penyusunan histori performa.
           Informasi koneksi yang diperlukan disimpan dengan perlindungan dan
           akses terbatas. Anda dapat memutus koneksi melalui NobNob dan mencabut
-          izin melalui pengaturan TikTok. Apabila pencabutan izin belum berhasil,
-          NobNob akan memberi tahu langkah yang perlu Anda lakukan.
+          izin melalui pengaturan TikTok. Setelah koneksi diputus, NobNob berhenti
+          menggunakan akses dari koneksi tersebut.
           Pengujian koneksi dilakukan secara terbatas; ketersediaan mengikuti
           izin TikTok. Memutus koneksi tidak menghapus Post di NobNob maupun
           postingan asli di TikTok.

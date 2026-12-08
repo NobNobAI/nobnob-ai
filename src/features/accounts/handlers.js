@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, failure, success } from "../../lib/api/errors.js";
+import { ApiError, failure, readJson, success } from "../../lib/api/errors.js";
 import { COOKIE_NAME } from "./accountsService.js";
 import { createPostsService } from "../posts/postsService.js";
 import { preparePredictionBaseline } from "../ai/agentPrediction.js";
@@ -44,14 +44,19 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
       const service = serviceFor(user.id);
       if (action === "callback") {
         const params = new URL(request.url).searchParams;
-        await service.callback({ state: params.get("state"), binding: readBinding(request), code: params.get("code"),
+        const status = await service.callback({ state: params.get("state"), binding: readBinding(request), code: params.get("code"),
           denied: params.has("error"), signal: request.signal, sessionId: await sessionFor(context) });
-        const response = Response.redirect(new URL("/dashboard/accounts?connection=connected", config.origin), 303);
-        const result = new Response(null, { status: response.status, headers: response.headers });
-        result.headers.set("Cache-Control", "private, no-store"); result.headers.set("Referrer-Policy", "no-referrer"); result.headers.append("Set-Cookie", cookie("", 0));
+        const pending = status === "recovery_pending";
+        const result = new Response(null, { status: 303, headers: {
+          Location: new URL("/dashboard/accounts?connection=" + (pending ? "recovery_pending" : "connected"), config.origin).href,
+          "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+        } });
+        result.headers.append("Set-Cookie", pending ? cookie(readBinding(request), 300) : cookie("", 0));
         return result;
       }
-      if (action === "connect" || action === "disconnect") validateOrigin(request, config.origin);
+      if (action === "connect" || action === "disconnect" || (action === "recovery" && request.method === "POST")) {
+        validateOrigin(request, config.origin);
+      }
       const query = Object.fromEntries(new URL(request.url).searchParams);
       if (action === "videos") {
         const parsed = z.object({ cursor: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional() }).strict().parse(query);
@@ -76,6 +81,15 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
           Location: result.url, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Set-Cookie": cookie(result.binding, 600),
         } });
       }
+      if (action === "recovery") {
+        const binding = readBinding(request);
+        const sessionId = await sessionFor(context);
+        if (request.method === "GET") return success(await service.recovery(binding, sessionId));
+        const input = z.object({ id: z.uuid(), confirm: z.boolean() }).strict().parse(await readJson(request));
+        const result = success(await service.resolveRecovery({ ...input, binding, sessionId }));
+        result.headers.append("Set-Cookie", cookie("", 0));
+        return result;
+      }
       if (action === "disconnect") {
         const body = await request.text();
         if (body) {
@@ -87,7 +101,7 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
           }
           z.object({}).strict().parse(parsed);
         }
-        return success(await service.disconnect(request.signal));
+        return success(await service.disconnect());
       }
       return success(await service.metadata());
     } catch (error) {
@@ -97,7 +111,8 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
         if (status !== "cancelled") console.warn("TikTok callback did not complete", { status });
         return new Response(null, { status: 303, headers: {
           Location: new URL("/dashboard/accounts?connection=" + status, origin).href,
-          "Cache-Control": "private, no-store", "Set-Cookie": cookie("", 0), "Referrer-Policy": "no-referrer",
+          "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+          ...(error?.code !== "TIKTOK_STATE_INVALID" && { "Set-Cookie": cookie("", 0) }),
         } });
       }
       return failure(error);

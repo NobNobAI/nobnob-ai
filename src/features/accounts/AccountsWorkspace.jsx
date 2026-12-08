@@ -57,6 +57,32 @@ export default function AccountsWorkspace({ connectionResult }) {
       await Promise.all([queryKeys.analytics, queryKeys.dashboard].map(queryKey => client.invalidateQueries({ queryKey })));
     },
   });
+  const recovery = useQuery({
+    queryKey: [...queryKeys.accounts, "recovery"],
+    queryFn: ({ signal }) => accountsRequest("/recovery", { signal }),
+    enabled: connectionResult === "recovery_pending",
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const pendingRecovery = recovery.data?.data;
+  const resolveRecovery = useMutation({
+    mutationFn: confirm => accountsRequest("/recovery", {
+      method: "POST", body: { id: pendingRecovery.id, confirm },
+    }),
+    onSuccess: async result => {
+      const recovered = result.data.status === "connected";
+      setNotice(recovered ? "Koneksi TikTok berhasil dipulihkan." : "Pemulihan koneksi dibatalkan.");
+      window.history.replaceState(null, "", "/dashboard/accounts");
+      client.setQueryData([...queryKeys.accounts, "recovery"], { data: null, meta: {} });
+      if (!recovered) return;
+      setBefore("");
+      await client.cancelQueries({ queryKey: queryKeys.accounts });
+      client.removeQueries({ queryKey: [...queryKeys.accounts, "videos"] });
+      client.removeQueries({ queryKey: [...queryKeys.accounts, "history"] });
+      await Promise.all([queryKeys.accounts, queryKeys.analytics, queryKeys.dashboard, queryKeys.posts, queryKeys.calendar]
+        .map(queryKey => client.invalidateQueries({ queryKey })));
+    },
+  });
   const rows = accountVideoRows(videos.data);
   const report = history.data?.data;
   const stopped = videos.data?.pages.at(-1)?.meta.has_more && !videos.hasNextPage;
@@ -71,6 +97,11 @@ export default function AccountsWorkspace({ connectionResult }) {
       role={!notice && callbackFailed ? "alert" : "status"}
       className={"mb-5 rounded-control px-4 py-3 text-sm " + (!notice && callbackFailed ? "bg-coral-soft text-danger" : "bg-sidebar")}
     >{notice || callbackMessage}</p>}
+    {connectionResult === "recovery_pending" && !resolveRecovery.isSuccess && !pendingRecovery && (
+      recovery.isError ? <QueryError error={recovery.error} retry={() => recovery.refetch()} /> :
+      recovery.isPending ? <SkeletonGroup label="Memuat pemulihan TikTok"><AccountCardSkeleton /></SkeletonGroup> :
+      <p role="alert" className="mb-5 text-sm text-danger">Permintaan pemulihan sudah berakhir. Hubungkan TikTok kembali.</p>
+    )}
     {connection.isPending ? <SkeletonGroup label="Memuat koneksi TikTok"><AccountCardSkeleton /></SkeletonGroup> :
       connection.isError ? <QueryError error={connection.error} retry={() => connection.refetch()} /> :
       <div className="space-y-5">
@@ -86,7 +117,10 @@ export default function AccountsWorkspace({ connectionResult }) {
                 {account.last_sync_at && <p className="mt-2 text-xs text-muted">Diperbarui <WibDate value={account.last_sync_at} /></p>}
               </div>
             </div>
-            {connected ? <Button variant="secondary" onClick={() => setConfirming(true)}>Putuskan Koneksi</Button> :
+            {connected ? <div className="flex flex-wrap items-center gap-3">
+              <a href="/api/accounts/tiktok/connect" className="px-2 py-2 text-sm font-semibold text-primary hover:underline">Ganti akun TikTok</a>
+              <Button variant="secondary" onClick={() => { disconnect.reset(); setConfirming(true); }}>Putuskan Koneksi</Button>
+            </div> :
               <a href="/api/accounts/tiktok/connect" className="rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">{account.status === "not_connected" ? "Hubungkan TikTok" : "Hubungkan Ulang"}</a>}
           </div>
           {!connected && <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted">Hubungkan akun TikTok usaha Anda untuk melihat video publik dan statistiknya. Anda akan memilih izin melalui TikTok.</p>}
@@ -155,6 +189,35 @@ export default function AccountsWorkspace({ connectionResult }) {
         setImportVideo(null);
         setNotice("Post berhasil dibuat dari video TikTok.");
       }} />}
+    {connectionResult === "recovery_pending" && pendingRecovery && !resolveRecovery.isSuccess && (
+      <PostDialog title={pendingRecovery.replaces_connection ? "Ganti koneksi TikTok?" : "Pindahkan koneksi TikTok?"}
+        busy={resolveRecovery.isPending} onRequestClose={() => {
+          if (!resolveRecovery.isPending) resolveRecovery.mutate(false);
+        }}>
+        <dl className="space-y-3 text-sm">
+          {pendingRecovery.replaces_connection && <div>
+            <dt className="text-muted">Koneksi yang dilepas</dt>
+            <dd className="font-semibold">{pendingRecovery.displaced_name || "Akun TikTok saat ini"}</dd>
+          </div>}
+          <div>
+            <dt className="text-muted">Koneksi yang dipulihkan</dt>
+            <dd className="font-semibold">{pendingRecovery.display_name || "Akun TikTok yang baru Anda izinkan"}</dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-sm text-muted">Draft, jadwal, dan Post tetap tersimpan pada akun NobNob masing-masing.</p>
+        {resolveRecovery.error && <p role="alert" className="mt-4 text-sm text-danger">{resolveRecovery.error.message}</p>}
+        <div className="mt-6 flex justify-end gap-3">
+          {resolveRecovery.error?.code === "TIKTOK_RECOVERY_EXPIRED"
+            ? <a href="/api/accounts/tiktok/connect" className="px-4 py-2 text-sm font-semibold text-primary">Hubungkan TikTok kembali</a>
+            : <>
+              <Button variant="secondary" disabled={resolveRecovery.isPending} onClick={() => resolveRecovery.mutate(false)}>Batal</Button>
+              <Button disabled={resolveRecovery.isPending} onClick={() => resolveRecovery.mutate(true)}>
+                {resolveRecovery.isPending ? "Menyimpan…" : pendingRecovery.replaces_connection ? "Ganti dan Pulihkan" : "Pindahkan Koneksi"}
+              </Button>
+            </>}
+        </div>
+      </PostDialog>
+    )}
     {confirming && <PostDialog title="Putuskan koneksi TikTok?" busy={disconnect.isPending} onRequestClose={() => { if (!disconnect.isPending) setConfirming(false); }}>
       <p className="text-sm leading-relaxed text-muted">NobNob akan berhenti menggunakan koneksi ini. Post yang telah Anda simpan tetap tersedia.</p>
       {disconnect.isError && <p role="alert" className="mt-4 text-sm text-danger">{disconnect.error.message}</p>}
