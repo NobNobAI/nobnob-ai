@@ -116,7 +116,12 @@ const ideaComparisonSchema = z.strictObject({
     .min(2)
     .max(10),
 });
-export const ideaComparisonInput = z.toJSONSchema(ideaComparisonSchema);
+export const ideaComparisonInput = z.toJSONSchema(ideaComparisonSchema, {
+  override({ jsonSchema }) {
+    // react-agent-js uses AJV without the date-time format plugin.
+    if (jsonSchema.format === "date-time") delete jsonSchema.format;
+  },
+});
 
 const classifierMetrics = ["views", "likes", "comments", "shares"];
 
