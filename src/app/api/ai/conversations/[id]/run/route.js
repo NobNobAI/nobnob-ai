@@ -5,6 +5,12 @@ import { createAgentRepository } from "@/features/ai/agentRepository";
 import { startRemindersAfterResponse } from "@/features/reminders/start";
 import { runAgent } from "@/features/ai/agentRun";
 
+const agentErrors = {
+  MAX_STEPS: { code: "AI_STEP_LIMIT", message: "AI mencapai batas langkah sebelum menyelesaikan jawaban. Coba lagi." },
+  INCOMPLETE_RESPONSE: { code: "AI_INCOMPLETE_RESPONSE", message: "Penyedia AI mengirim jawaban yang belum lengkap. Coba lagi." },
+  PROVIDER_ERROR: { code: "AI_PROVIDER_ERROR", message: "Terjadi gangguan saat memproses jawaban penyedia AI. Coba lagi." },
+};
+
 export async function POST(request, { params }) {
   try {
     verifyOrigin(request);
@@ -19,6 +25,7 @@ export async function POST(request, { params }) {
     const lease = attemptId ?? crypto.randomUUID();
     request.signal.throwIfAborted();
     const turn = await repository.claim(lease);
+    const requestId = crypto.randomUUID();
     const encoder = new TextEncoder();
     let closed = false;
     const stream = new ReadableStream({
@@ -114,7 +121,10 @@ export async function POST(request, { params }) {
             onDelta: queueText,
             onReset: resetText,
             onCommentary: queueCommentary,
-            onRetry: () => { metrics.retries++; send("status", { tool: "retry_provider" }); },
+            onRetry: ({ attempt, maxAttempts }) => {
+              metrics.retries++;
+              send("status", { tool: "retry_provider", attempt, maxAttempts });
+            },
             onModel: duration => metrics.model_ms.push(duration),
             onTool: (tool, duration) => metrics.tools.push({ tool, ms: duration }),
             flushText: flush,
@@ -123,9 +133,14 @@ export async function POST(request, { params }) {
           send("done", result);
           if (turn.proposal) startRemindersAfterResponse(context.user.id);
         } catch (error) {
+          await flush();
           await repository.fail(lease).catch(() => {});
-          const publicError = [run.signal.reason, error, error.cause].find(cause => cause instanceof ApiError);
-          send("error", { message: publicError?.message ?? "AI belum dapat menjawab. Coba lagi." });
+          const publicError = [run.signal.reason, error, error?.cause].find(cause => cause instanceof ApiError);
+          const problem = publicError ?? (Object.hasOwn(agentErrors, error?.code) ? agentErrors[error.code] : {
+            code: "AI_RUN_FAILED", message: "AI belum dapat menjawab. Coba lagi.",
+          });
+          console.warn("AI Studio run failed", { requestId, code: problem.code });
+          send("error", { code: problem.code, message: problem.message, requestId });
         } finally {
           clearInterval(heartbeat);
           clearTimeout(checkpointTimer);
@@ -145,6 +160,7 @@ export async function POST(request, { params }) {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "private, no-cache, no-store, no-transform",
         "X-Accel-Buffering": "no",
+        "X-Request-Id": requestId,
       },
     });
   } catch (error) {
