@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fromWibInput, parseDuration, predictionHashtagCount } from "./postSchema";
+import { fromWibInput, getPredictionText, parseDuration } from "./postSchema";
 
 function predictionInput(caption, hashtags, duration, schedule) {
   let seconds;
@@ -13,10 +13,10 @@ function predictionInput(caption, hashtags, duration, schedule) {
   try { uploadAt = fromWibInput(schedule); } catch {}
   if (!uploadAt || Date.parse(uploadAt) <= Date.now())
     throw new Error("Isi tanggal dan jam rencana upload yang masih akan datang.");
-  const count = predictionHashtagCount(hashtags, caption);
-  if (count > 15) throw new Error("Gunakan maksimal 15 hashtag.");
-  if ((caption ?? "").length > 4000) throw new Error("Caption maksimal 4.000 karakter.");
-  return { duration_seconds: seconds, scheduled_wib: schedule, hashtag_count: count, caption: caption ?? "" };
+  const text = getPredictionText(caption ?? "", hashtags);
+  if (text.hashtag_count > 15) throw new Error("Gunakan maksimal 15 hashtag.");
+  if (text.caption.length > 4000) throw new Error("Gabungan caption dan hashtag maksimal 4.000 karakter.");
+  return { duration_seconds: seconds, scheduled_wib: schedule, ...text };
 }
 
 export default function PostPrediction({ inputs, disabled, onResult }) {

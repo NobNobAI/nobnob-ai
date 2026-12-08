@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { fromWibInput, predictionHashtagCount } from "../posts/postSchema.js";
+import { fromWibInput, getPredictionText } from "../posts/postSchema.js";
 
 export const PREDICTION_COMPARISON_COUNT = 10;
 
@@ -60,12 +60,11 @@ function comparisonInputs(history, endpoint) {
   const cutoff = Date.parse(history.coverage.before);
   const videos = history.videos.flatMap(video => {
     const timestamp = Date.parse(video.published_at);
-    const caption = video.description || "";
-    const hashtagCount = predictionHashtagCount([], caption);
+    const text = getPredictionText(video.description || "");
     if (!Number.isFinite(timestamp) || timestamp >= cutoff || !Number.isInteger(video.duration_seconds) ||
-        video.duration_seconds < 10 || video.duration_seconds > 180 || caption.length > 4000 || hashtagCount > 15) return [];
+        video.duration_seconds < 10 || video.duration_seconds > 180 || text.caption.length > 4000 || text.hashtag_count > 15) return [];
     return [{ id: video.id, timestamp, input: modelInput({
-      duration_seconds: video.duration_seconds, hashtag_count: hashtagCount, caption,
+      duration_seconds: video.duration_seconds, ...text,
     }, timestamp) }];
   }).sort((left, right) => right.timestamp - left.timestamp || right.id.localeCompare(left.id))
     .slice(0, PREDICTION_COMPARISON_COUNT);
@@ -134,6 +133,11 @@ export async function predict(
   if (!endpoint) return unavailable();
   const target = fromWibInput(input.scheduled_wib);
   if (!target || Date.parse(target) <= Date.now()) return { error: "Isi waktu rencana unggah yang masih akan datang (WIB)." };
+  const text = getPredictionText(input.caption ?? "", input.hashtags);
+  if (text.hashtag_count > 15) return { error: "Gunakan maksimal 15 hashtag." };
+  if (text.caption.length > 4000) return { error: "Gabungan caption dan hashtag maksimal 4.000 karakter." };
+  if (input.hashtag_count !== undefined && input.hashtag_count !== text.hashtag_count)
+    return { error: "Jumlah hashtag tidak sesuai dengan caption. Muat ulang halaman dan hitung lagi." };
   let account, history;
   try {
     account = getAccount();
@@ -147,7 +151,7 @@ export async function predict(
   try {
     let baseline = await comparisonBaseline(account, history.epoch, inputs, endpoint, key, signal);
     if (baseline.error) return baseline;
-    const result = await score(endpoint, key, modelInput(input, target), baseline.rates, signal);
+    const result = await score(endpoint, key, modelInput({ duration_seconds: input.duration_seconds, ...text }, target), baseline.rates, signal);
     if (result.error) return result;
     if (result.version !== baseline.model_version) {
       baseline = await comparisonBaseline(account, history.epoch, inputs, endpoint, key, signal, result.version);
@@ -158,7 +162,7 @@ export async function predict(
       : scaledScore < baseline.median * 9 ? "Berpotensi Turun" : "Berpotensi Stabil";
     return {
       duration_seconds: input.duration_seconds, scheduled_at: target,
-      hashtag_count: input.hashtag_count, caption: input.caption ?? "",
+      ...text,
       label, eligible_videos: history.summary.eligible_videos, comparison_video_count: baseline.count,
       warnings: Array.isArray(result.warnings)
         ? [...new Set(result.warnings.filter(warning => typeof warning === "string").map(warning => warning.slice(0, 300)))].slice(0, 4)
