@@ -617,7 +617,7 @@ export function aggregateLinkedVideoStats(itemsInput = [], options = {}) {
     coverageStatus = "partial";
   }
 
-  const dailySeries = buildContinuousDailySeries(filteredItems, {
+  const dailySeries = resolvedOptions.includeDailySeries === false ? [] : buildContinuousDailySeries(filteredItems, {
     from: fromWib,
     to: toWib,
   });

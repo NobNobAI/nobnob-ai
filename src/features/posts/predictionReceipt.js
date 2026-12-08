@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { ApiError } from "../../lib/api/errors.js";
-import { predictionHashtagCount } from "./postSchema.js";
+import { getPredictionText } from "./postSchema.js";
 
 const TTL_MS = 60 * 60 * 1000;
 
@@ -43,9 +43,10 @@ export function readPredictionReceipt(receipt, userId, post) {
   let data;
   try { data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); }
   catch { throw invalid(); }
+  const text = getPredictionText(post.caption, post.hashtags);
   if (data.userId !== userId || Date.now() >= data.expires ||
-      post.duration_seconds !== data.duration || predictionHashtagCount(post.hashtags, post.caption) !== data.count ||
-      captionHash(post.caption) !== data.caption || (post.scheduled_at && Date.parse(post.scheduled_at) !== Date.parse(data.target)))
+      post.duration_seconds !== data.duration || text.hashtag_count !== data.count ||
+      captionHash(text.caption) !== data.caption || (post.scheduled_at && Date.parse(post.scheduled_at) !== Date.parse(data.target)))
     throw invalid();
   return {
     status: "ready",
