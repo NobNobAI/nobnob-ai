@@ -2,7 +2,7 @@ import { createTool } from "react-agent-js";
 import { accountsService } from "../accounts/server";
 import { createPostsService } from "../posts/postsService";
 import { createPostSchema, updatePostSchema, idSchema, preparePost, toWibInput } from "../posts/postSchema";
-import { predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
+import { compareContentIdeas, ideaComparisonInput, predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
 import { createArticleReader, createWebSearch } from "./webResearch";
 import { createAnalyticsService } from "../../utils/analytics/service";
@@ -152,6 +152,9 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
         return video ? { title: post.title, stats: video.metrics, fetched_at: result.fetch_meta.fetched_at } :
           { error: "Video tidak ditemukan di akun TikTok terhubung." };
       }),
+    tool("compare_content_ideas", "Nilai dan urutkan beberapa ide konten dengan classifier menggunakan histori akun dan jadwal yang sama. Skor dipakai untuk perbandingan internal.",
+      ideaComparisonInput.properties, ideaComparisonInput.required, false,
+      (args, signal) => compareContentIdeas(args, () => accountsService(user.id), signal)),
     tool("predict_content_performance", `Bandingkan skor ide dengan median skor model untuk ${PREDICTION_COMPARISON_COUNT} video terbaru yang memenuhi syarat dari histori akun TikTok terhubung. Video pembanding boleh belum ditautkan ke Posts. Kembalikan label dan jumlah video pembanding.`,
       { duration_seconds: { type: "integer", minimum: 10, maximum: 180 }, scheduled_wib: { type: "string", description: "YYYY-MM-DDTHH:MM dalam WIB" },
         caption: { ...string, maxLength: 4000 }, hashtags: { ...postFields.hashtags, description: "Daftar hashtag dari versi final. Hashtag yang belum ada di caption ditambahkan sebelum prediksi." } },
