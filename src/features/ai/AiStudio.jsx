@@ -300,18 +300,26 @@ export default function AiStudio() {
       const result = await runAiMessage(request.id, request.messageId, {
         attemptId: execution.attemptId,
         signal: execution.controller.signal,
-        onStatus: tool => {
+        onStatus: (tool, { attempt, maxAttempts }) => {
           if (!tool) return;
           setRunStatus(current => {
             if (!current || (tool === "waiting_model" && current.tool && current.tool !== "waiting_model"))
               return current;
-            const label = Object.hasOwn(toolStatus, tool) ? toolStatus[tool] : "Memproses permintaan…";
+            const label = tool === "retry_provider" && Number.isInteger(attempt) && Number.isInteger(maxAttempts)
+              ? "Menyambungkan kembali ke AI… (" + attempt + "/" + maxAttempts + ")"
+              : Object.hasOwn(toolStatus, tool) ? toolStatus[tool] : "Memproses permintaan…";
             return { ...current, tool, label };
           });
         },
-        onDelta: text => setRunStatus(current => current && { ...current, text: (current.text + text).slice(0, 10000) }),
+        onDelta: text => setRunStatus(current => current && {
+          ...current, tool: "waiting_model", label: toolStatus.waiting_model,
+          text: (current.text + text).slice(0, 10000),
+        }),
         onReset: () => setRunStatus(current => current && { ...current, text: "" }),
-        onCommentary: text => setRunStatus(current => current && { ...current, text: "", commentary: [...current.commentary, text] }),
+        onCommentary: text => setRunStatus(current => current && {
+          ...current, tool: "waiting_model", label: toolStatus.waiting_model,
+          text: "", commentary: [...current.commentary, text],
+        }),
       });
       if (typeof result.content === "string") {
         setRunStatus(current => current && { ...current, text: result.content, commentary: result.commentary ?? current.commentary });
@@ -328,7 +336,8 @@ export default function AiStudio() {
       if (execution.controller.signal.aborted) return;
       setRunStatus(null);
       setRunRetry(request);
-      setSendError(error.message);
+      const details = [error.code, error.requestId].filter(Boolean).join(" · ");
+      setSendError(details ? error.message + " (" + details + ")" : error.message);
       // A disconnect can happen after a committed Post change.
       await invalidatePosts(client, user.id);
     } finally {
@@ -783,7 +792,7 @@ export default function AiStudio() {
                     <div key={text} className="text-muted"><ChatMarkdown content={text} /></div>
                   ))}
                   {streamedText && <div aria-hidden="true"><ChatMarkdown content={streamedText} /></div>}
-                  {!streamedText && (
+                  {(!streamedText || runStatus.tool === "retry_provider") && (
                     <div role="status" className="flex items-center gap-2 text-xs leading-5 text-muted">
                       <span aria-hidden="true" className="flex shrink-0 items-center gap-1.5 text-primary">
                         <span className="size-1.5 rounded-full bg-current motion-safe:animate-bounce" />

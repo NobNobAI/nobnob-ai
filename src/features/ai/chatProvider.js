@@ -12,7 +12,8 @@ function isRetryableStatus(status) {
   return status === 408 || status === 429 || status >= 500;
 }
 
-async function requestChoice({ url, apiKey, send, body, signal, onDelta, onToolCalls, onRetry }) {
+async function requestChoice({ url, apiKey, send, body, signal, onDelta, onToolCalls, onRetry, onReset }) {
+  let replaceDraft = false;
   for (let attempt = 1; attempt <= MAX_PROVIDER_ATTEMPTS; attempt++) {
     signal?.throwIfAborted();
     const idle = new AbortController();
@@ -34,12 +35,21 @@ async function requestChoice({ url, apiKey, send, body, signal, onDelta, onToolC
         if (isRetryableStatus(response.status)) throw new TransientProviderError();
         throw new ApiError(503, "AI_PROVIDER_REJECTED", "Penyedia AI menolak permintaan. Periksa konfigurasi model.");
       }
-      const choice = await readChoice(response, onDelta, onToolCalls, resetIdleTimer);
-      if (!choice?.finish_reason) throw new TransientProviderError();
+      const choice = await readChoice(response, text => {
+        if (replaceDraft) {
+          onReset();
+          replaceDraft = false;
+        }
+        onDelta(text);
+      }, onToolCalls, resetIdleTimer);
+      if (!choice?.finish_reason ||
+          (choice.finish_reason === "stop" && !choice.message?.content?.trim()))
+        throw new TransientProviderError();
       return choice;
     } catch (error) {
       signal?.throwIfAborted();
-      const retryable = idle.signal.aborted || error instanceof TransientProviderError || error instanceof TypeError;
+      const retryable = idle.signal.aborted || error instanceof TransientProviderError ||
+        error instanceof TypeError || error instanceof SyntaxError;
       if (!retryable) throw error;
       if (attempt === MAX_PROVIDER_ATTEMPTS) {
         throw new ApiError(503, "AI_PROVIDER_RETRIES_EXHAUSTED", "Penyedia AI belum merespons setelah 3 percobaan. Coba lagi.");
@@ -47,7 +57,8 @@ async function requestChoice({ url, apiKey, send, body, signal, onDelta, onToolC
     } finally {
       clearTimeout(timer);
     }
-    onRetry();
+    replaceDraft = true;
+    onRetry({ attempt: attempt + 1, maxAttempts: MAX_PROVIDER_ATTEMPTS });
     await delay(attempt * 500, undefined, { signal });
   }
 }
@@ -63,7 +74,13 @@ async function readChoice(response, onDelta, onToolCalls, onProgress) {
   for await (const { data } of readEventStream(response.body)) {
     if (data === "[DONE]") break;
     const frame = JSON.parse(data);
-    if (frame.error) throw new Error("Provider AI tidak tersedia.");
+    if (frame.error) {
+      const status = Number(frame.error.status ?? frame.error.status_code ?? frame.error.code);
+      if ((Number.isInteger(status) && status >= 400 && !isRetryableStatus(status)) ||
+          ["invalid_api_key", "authentication_error", "permission_denied", "model_not_found", "insufficient_quota"].includes(frame.error.code))
+        throw new ApiError(503, "AI_PROVIDER_REJECTED", "Penyedia AI menolak permintaan. Periksa konfigurasi model.");
+      throw new TransientProviderError();
+    }
     const choice = frame.choices?.find(item => item.index === 0) ?? frame.choices?.[0];
     if (!choice) continue;
     const delta = choice.delta ?? {};
@@ -94,10 +111,10 @@ async function readChoice(response, onDelta, onToolCalls, onProgress) {
 }
 
 export function chatProvider({ baseUrl, apiKey, model, send = fetch }, history, {
-  onDelta = () => {}, onToolCalls = () => {}, onRetry = () => {},
+  onDelta = () => {}, onToolCalls = () => {}, onRetry = () => {}, onReset = () => {},
 } = {}) {
   let callCount = 0;
-  return async ({ state, prompt, results, instructions, tools, signal }) => {
+  return async ({ state, prompt, results, instructions, tools, signal, finalize = false }) => {
     const messages = state ? [...state] : [{ role: "system", content: instructions }, ...history];
     if (prompt !== undefined) messages.push({ role: "user", content: prompt });
     for (const result of results ?? []) {
@@ -105,11 +122,18 @@ export function chatProvider({ baseUrl, apiKey, model, send = fetch }, history, 
         result.ok ? result.value : { error: "Tool gagal memproses permintaan." },
       ) });
     }
+    if (finalize) {
+      messages[0] = { ...messages[0], content: messages[0].content +
+        "\nAkhiri giliran ini dengan jawaban langsung berdasarkan hasil yang sudah tersedia. Jika perbandingan model belum sempat dilakukan, berikan perbandingan kualitatif dan jelaskan keterbatasannya. Jika tindakan yang diminta belum sempat disiapkan, beri tahu pengguna." };
+    }
     const choice = await requestChoice({
-      url: baseUrl + "/chat/completions", apiKey, send, signal, onDelta, onToolCalls, onRetry,
-      body: JSON.stringify({ model, messages, stream: true, tools: tools.map(tool => ({
-        type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
-      })) }),
+      url: baseUrl + "/chat/completions", apiKey, send, signal, onDelta, onToolCalls, onRetry, onReset,
+      body: JSON.stringify({
+        model, messages, stream: true,
+        ...(!finalize && tools.length && { tools: tools.map(tool => ({
+          type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
+        })) }),
+      }),
     });
     const answer = choice?.message;
     if (!answer || !["stop", "tool_calls"].includes(choice.finish_reason)) return { status: "incomplete" };
