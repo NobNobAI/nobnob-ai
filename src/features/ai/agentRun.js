@@ -1,4 +1,5 @@
 import { ReActAgent } from "react-agent-js";
+import { ApiError } from "../../lib/api/errors";
 import { chatProvider } from "./chatProvider";
 import { buildAgentTools } from "./agentTools";
 
@@ -121,8 +122,10 @@ Profil usaha: ${JSON.stringify({ name, description, preference }).slice(0, 7500)
   const provider = chatProvider(
     config,
     turn.history.map(({ role, content }) => ({ role, content: content.slice(0, 6000) })),
-    { onDelta, onRetry: () => { onReset(); onRetry(); } },
+    { onDelta, onReset, onRetry },
   );
+  const maxSteps = 7;
+  let step = 0;
   const agent = new ReActAgent({
     async provider(input) {
       const proposal = getProposal();
@@ -132,14 +135,14 @@ Profil usaha: ${JSON.stringify({ name, description, preference }).slice(0, 7500)
       const started = performance.now();
       onStep("waiting_model");
       try {
-        const response = await provider(input);
+        const response = await provider({ ...input, finalize: ++step === maxSteps });
         if (response.calls?.length && !response.messages.some(message => message.text.trim())) onReset();
         return response;
       }
       finally { onModel(Math.round(performance.now() - started)); }
     },
     tools,
-    maxSteps: 6,
+    maxSteps,
     instructions: systemPrompt,
   });
   const commentary = [];
@@ -163,7 +166,7 @@ Profil usaha: ${JSON.stringify({ name, description, preference }).slice(0, 7500)
   const proposal = getProposal();
   const content = proposal ? proposalMessage[proposal.tool](proposal.title) :
     answer.trim().slice(0, 10000) || (predictions.length ? "Hasil percobaan prediksi ada di bawah." : "");
-  if (!content) throw new Error("Jawaban kosong.");
+  if (!content) throw new ApiError(503, "AI_EMPTY_ANSWER", "Penyedia AI tidak mengirim jawaban. Coba lagi.");
   const source = getTrendSource();
   const attributed =
     source && !content.includes(source)
