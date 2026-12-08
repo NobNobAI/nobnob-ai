@@ -1,7 +1,8 @@
 import { ApiError } from "../../lib/api/errors.js";
 const signatures = {
   begin_oauth: ["uuid","uuid","text","text"], consume_oauth: ["uuid","text","text"],
-  save_connection: ["uuid","uuid","text","text","text","timestamptz","jsonb","text[]"],
+  offer_connection: ["uuid","uuid","text","text","text","timestamptz","jsonb","text[]"],
+  read_recovery: ["uuid", "text"], resolve_recovery: ["uuid", "uuid", "text", "boolean"],
   read_connection: ["uuid"], claim_refresh: ["uuid","text","uuid"],
   finish_refresh: ["uuid","text","uuid","timestamptz","jsonb","text[]"],
   fail_refresh: ["uuid","uuid","boolean"], disconnect_encrypted: ["uuid"],
@@ -14,6 +15,9 @@ export function createAccountRepository(pool) {
       return result.rows[0].result;
     } catch (error) {
       if (error.code === "PT409") {
+        if (name === "resolve_recovery") {
+          throw new ApiError(409, "TIKTOK_RECOVERY_EXPIRED", "Permintaan pemulihan berakhir atau koneksi berubah. Hubungkan TikTok kembali.");
+        }
         if (name === "consume_oauth") throw new ApiError(409, "TIKTOK_STATE_INVALID", "Permintaan koneksi tidak berlaku.");
         throw new ApiError(409, "TIKTOK_CONNECTION_CHANGED", "Koneksi TikTok telah berubah. Hubungkan kembali akun yang sama.");
       }

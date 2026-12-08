@@ -123,8 +123,7 @@ const sections = [
           diperlukan. NobNob tidak menyatakan telah mendapat persetujuan untuk
           layanan umum dan tidak mewakili TikTok. Pengguna dapat memutus koneksi;
           tindakan ini tidak menghapus materi konten yang telah disimpan.
-          Apabila pencabutan izin TikTok gagal, pengguna perlu mencabutnya
-          melalui pengaturan TikTok sesuai pemberitahuan layanan.
+          Pengguna dapat mencabut izin NobNob melalui pengaturan TikTok.
         </p>
       </>
     ),

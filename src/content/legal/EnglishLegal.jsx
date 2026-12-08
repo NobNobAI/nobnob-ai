@@ -136,8 +136,8 @@ export const englishLegal = {
               videos, and statistics for monitoring and performance history.
               Connection information needed to maintain this permission is
               stored with protection and restricted access. You may disconnect
-              in NobNob and revoke permission in TikTok settings. If revocation
-              fails, we explain the steps you need to take. Access is limited
+              in NobNob and revoke permission in TikTok settings. NobNob stops
+              using that connection after you disconnect. Access is limited
               during testing and subject to TikTok authorization. Disconnecting
               does not delete saved Posts or original TikTok posts.
             </p>
@@ -461,8 +461,7 @@ export const englishLegal = {
               public videos, and statistics required for the service. NobNob
               does not claim TikTok approval for general availability or
               represent TikTok. You may disconnect without deleting your saved
-              content. If provider revocation fails, follow the service notice
-              to revoke access through TikTok settings.
+              content. You can revoke NobNob’s permission in TikTok settings.
             </p>
           </>
         ),

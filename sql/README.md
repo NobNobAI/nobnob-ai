@@ -109,3 +109,8 @@ Jalankan [20261124000200_nobnob_tiktok_accounts.sql](20261124000200_nobnob_tikto
 ## Settings dan API key AI
 
 Setelah Vault dan role AI Studio tersedia, jalankan 20261203000100_nobnob_ai_settings.sql. Siapkan AI_DATABASE_URL untuk role nobnob_ai_backend dan AI_PROVIDER_KEY_ENCRYPTION_KEY tersendiri pada server aplikasi. Simpan kunci enkripsi di luar database. Jika kunci ini hilang, pengguna perlu memasukkan kembali API key. Pengguna menyimpan key sendiri melalui Settings → AI Studio. Browser membaca status has_api_key, sedangkan fungsi privat mengembalikan ciphertext hanya kepada backend.
+
+
+## Pemulihan koneksi TikTok
+
+Terapkan [20261208000100_nobnob_tiktok_recovery.sql](20261208000100_nobnob_tiktok_recovery.sql) setelah migrasi Accounts TikTok dan sebelum merilis kode pemulihan. Migrasi melepas ID dari catatan lama yang sudah Terputus tanpa token. Uji lokal memakai `node --test tests/accounts.test.mjs`. Verifikasi OAuth dan token melalui sandbox sebelum produksi.

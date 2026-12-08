@@ -10,7 +10,8 @@ Implementasi memakai Login Kit Web/Display API untuk sandbox terlebih dahulu. Ha
 4. Aktifkan credential role sesuai [petunjuk S1-10](s1-10-tiktok-vault.md). Gunakan pooler dan role khusus, bukan postgres/service_role. Kode backend memakai pg dengan pool satu koneksi dan verifikasi TLS. Jika project memerlukan CA khusus, isi TIKTOK_DATABASE_CA dengan sertifikat CA resmi; jangan mematikan validasi TLS.
 5. Konfigurasikan aplikasi sandbox di Developer Portal. Aktifkan Login Kit Web dan Display API, scope user.info.basic serta video.list, dan otorisasi akun uji yang diizinkan sandbox.
 6. Daftarkan callback HTTPS persis https://DOMAIN/api/accounts/tiktok/callback. Untuk pengujian OAuth lokal gunakan origin HTTPS yang sudah didaftarkan, bukan callback HTTP localhost. Pastikan pengaturan origin Google/Supabase yang sudah ada sesuai origin tersebut; jangan mengganti login NobNob dengan login TikTok.
-7. Isi environment server berikut dan mulai ulang server lokal. Deployment/config provider tetap dikerjakan Mada secara terpisah.
+7. Terapkan [migrasi pemulihan koneksi](../../sql/20261208000100_nobnob_tiktok_recovery.sql) sebelum merilis aplikasi yang memakai alur pemulihan.
+8. Isi environment server berikut dan mulai ulang server lokal. Deployment dan konfigurasi provider dilakukan terpisah.
 
 ```env
 TIKTOK_DATABASE_URL=
@@ -29,13 +30,17 @@ Vault menyimpan envelope AES-256-GCM, bukan token plaintext: v, kid, iv, tag, ci
 
 Admin database yang hanya mempunyai akses Supabase tidak mendapatkan plaintext dari envelope tersebut. Pengelola backend yang memiliki key masih berpotensi membuka token. Tidak ada jaminan zero knowledge terhadap pemilik seluruh infrastruktur. Jangan mencetak hasil read_connection atau payload yang telah didekripsi ke log.
 
-Tabel privat nobnob_tiktok.oauth_requests menyimpan satu permintaan aktif per pengguna: request_id, hash state, hash binding cookie+sesi, expiry sepuluh menit, dan waktu konsumsi. State harus cocok dengan cookie __Host-nobnob-tiktok-state dan session_id Supabase terverifikasi. Cookie HttpOnly/Secure/SameSite=Lax; callback menghapusnya. State lama, sesi berbeda, callback ulang dan percobaan connect yang sudah diganti ditolak.
+Tabel privat nobnob_tiktok.oauth_requests menyimpan satu permintaan aktif per pengguna: request_id, hash state, hash binding cookie+sesi, expiry sepuluh menit, dan waktu konsumsi. State harus cocok dengan cookie __Host-nobnob-tiktok-state dan session_id Supabase terverifikasi. Cookie HttpOnly/Secure/SameSite=Lax dibersihkan setelah koneksi berhasil. Jika pemulihan menunggu konfirmasi, cookie tetap dipakai untuk memverifikasi sesi yang sama selama maksimal lima menit. State lama, sesi berbeda, callback ulang dan percobaan connect yang sudah diganti ditolak.
 
 Callback yang sudah mengonsumsi state tetap harus memiliki request_id yang masih berlaku saat menyimpan koneksi. Disconnect menghapus request, sehingga callback yang terlambat tidak dapat menghubungkan ulang akun.
 
 Role backend hanya mendapat EXECUTE operasi spesifik. Tidak mendapat SELECT tabel aplikasi/Vault/state OAuth, tidak diberi BYPASSRLS dan tidak memakai service_role. UUID pemilik tetap wajib berasal dari guard sesi backend, bukan parameter dari pengguna.
 
-Refresh memakai lease 45 detik dalam sync_state. Lease dan credential version diperiksa saat menyimpan hasil untuk mencegah refresh lama menimpa reconnect/disconnect. Masa berlaku mengikuti expires_in/refresh_expires_in dari provider; refresh token terbaru selalu disimpan. Disconnect lokal tetap dijalankan saat revoke/dekripsi gagal. Respons memuat revoked dan peringatan jika pengguna masih perlu mencabut izin melalui TikTok.
+Refresh memakai lease 45 detik dalam sync_state. Lease dan credential version diperiksa saat menyimpan hasil untuk mencegah refresh lama menimpa reconnect/disconnect. Masa berlaku mengikuti expires_in/refresh_expires_in dari provider; refresh token terbaru selalu disimpan. Putuskan Koneksi menghapus token dan melepas ID TikTok di NobNob. Pengguna dapat mencabut izin aplikasi di pengaturan TikTok. Pencabutan otomatis dilepas supaya permintaan lama tidak mencabut izin akun TikTok yang baru dipulihkan.
+
+Setelah OAuth memverifikasi identitas TikTok, GET /api/accounts/tiktok/recovery mengembalikan permintaan yang masih berlaku dalam sesi yang sama. Respons hanya memuat ID permintaan dan nama akun TikTok yang ditampilkan pada dialog. POST ke endpoint yang sama menerima `{ id, confirm }` dan memerlukan origin yang sama. Konfirmasi melepas koneksi lama beserta aksesnya dan menyimpan koneksi baru dalam satu transaksi. Jika akun tujuan sudah punya koneksi lain, pengguna melihat nama kedua akun sebelum konfirmasi. Pembatalan mempertahankan kepemilikan koneksi yang tercatat di NobNob. Post tetap pada pemiliknya.
+
+Verifikasi di sandbox apakah pemberian izin ulang dapat memengaruhi token lama sebelum pengguna mengonfirmasi. Pengujian lokal memeriksa transaksi dan pembatasan akses menggunakan simulasi kontrak Vault.
 
 ## Endpoint yang tersedia
 
@@ -45,7 +50,8 @@ Semua endpoint memerlukan sesi dan onboarding. Body/parameter pemilik tidak dite
 |---|---|
 | GET /api/accounts/tiktok | Metadata aman: id, display_name, avatar_url, status, expires_at, last_sync_at, has_token |
 | GET /api/accounts/tiktok/connect | Memulai state terikat sesi dan redirect OAuth |
-| GET /api/accounts/tiktok/callback | Memeriksa state/scope/identitas, menyimpan envelope, kembali ke Accounts dengan kode hasil aman |
+| GET /api/accounts/tiktok/callback | Memeriksa state/scope/identitas, menyimpan koneksi baru atau menyiapkan konfirmasi pemulihan, lalu kembali ke Accounts |
+| GET/POST /api/accounts/tiktok/recovery | Membaca, mengonfirmasi, atau membatalkan pemulihan dalam sesi yang sama. |
 | POST /api/accounts/tiktok/disconnect | Memutus koneksi sendiri; origin wajib sesuai callback origin |
 | GET /api/accounts/tiktok/videos?cursor=... | Satu halaman maksimal 20 video. Tiap video memuat `linked_post_id` atau `selection_token` bila dapat dipilih. Meta memuat `next_cursor`, `has_more` dan `fetched_at`. |
 | POST /api/posts/[id]/link-video | Terima `{ selection_token, updated_at }` dan tandai Post Terjadwal sebagai Sudah Upload dengan tanggal unggah aktual. |
