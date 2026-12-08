@@ -2,6 +2,7 @@
 
 import { SkeletonFields, SkeletonGroup } from "@/components/Skeleton";
 
+import NotificationSettings from "./NotificationSettings";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -185,13 +186,14 @@ export default function SettingsPage() {
   const { user, business } = useWorkspace();
   const [activeTab, setActiveTab] = useState("business");
   const id = useId();
+  const settingsTabs = [...tabs, { id: "notifications", label: "Notifikasi" }];
 
   return (
     <>
       <PostHeader title="Settings" description="Kelola profil usaha, preferensi konten, dan konfigurasi AI." />
       <Card>
         <div role="tablist" aria-label="Pengaturan" className="mb-6 flex flex-wrap gap-2">
-          {tabs.map(tab => (
+          {settingsTabs.map(tab => (
             <button
               key={tab.id} id={id + "-" + tab.id} type="button" role="tab"
               aria-selected={activeTab === tab.id} aria-controls={id + "-panel-" + tab.id}
@@ -203,14 +205,15 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
-        {tabs.map(tab => (
+        {settingsTabs.map(tab => (
           <div
             key={tab.id} id={id + "-panel-" + tab.id} role="tabpanel"
             aria-labelledby={id + "-" + tab.id} hidden={activeTab !== tab.id}
           >
             {activeTab === tab.id && (tab.id === "business"
               ? <BusinessForm business={business} />
-              : <AiSettings userId={user.id} />)}
+              : tab.id === "ai" ? <AiSettings userId={user.id} />
+              : <NotificationSettings userId={user.id} request={settingsRequest} />)}
           </div>
         ))}
       </Card>
