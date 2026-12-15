@@ -9,10 +9,10 @@ const unavailable = () => ({
   code: "PREDICTION_UNAVAILABLE",
   error: "Model prediksi belum dapat diakses. Coba lagi nanti.",
 });
-const insufficient = () => ({
+const insufficient = (count) => ({
   status: 409,
   code: "PREDICTION_HISTORY_INSUFFICIENT",
-  error: `Histori belum cukup. Prediksi memerlukan ${PREDICTION_COMPARISON_COUNT} video TikTok yang memenuhi syarat.`,
+  error: `Ada ${count} video yang bisa dijadikan pembanding. Prediksi tersedia setelah ada ${PREDICTION_COMPARISON_COUNT} video publik yang memenuhi syarat, termasuk durasi 10–180 detik.`,
 });
 const pending = () => ({
   status: 409,
@@ -246,8 +246,15 @@ function comparisonInputs(history, endpoint) {
     return {
       status: 409,
       code: "PREDICTION_HISTORY_INCOMPLETE",
-      error: "Histori TikTok belum lengkap. Coba hitung ulang.",
+      error: "Daftar video TikTok belum selesai dimuat. Muat ulang daftar video di menu Accounts, lalu hitung prediksi lagi.",
     };
+  if (!history.videos.length)
+    return {
+      status: 409,
+      code: "PREDICTION_HISTORY_EMPTY",
+      error: "Prediksi bisa dihitung setelah ada 10 video publik yang memenuhi syarat di akun TikTok ini. Kamu bisa melihat daftar videonya di menu Accounts.",
+    };
+
   const {
     historical_like_rate,
     historical_comment_rate,
@@ -263,7 +270,11 @@ function comparisonInputs(history, endpoint) {
       (rate) => !Number.isFinite(rate) || rate < 0 || rate > 1,
     )
   )
-    return insufficient();
+    return {
+      status: 409,
+      code: "PREDICTION_HISTORY_INSUFFICIENT",
+      error: "Statistik video TikTok belum cukup. Muat ulang daftar video di menu Accounts, lalu coba lagi.",
+    };
 
   const cutoff = Date.parse(history.coverage.before);
   const videos = history.videos
@@ -299,7 +310,7 @@ function comparisonInputs(history, endpoint) {
         right.timestamp - left.timestamp || right.id.localeCompare(left.id),
     )
     .slice(0, PREDICTION_COMPARISON_COUNT);
-  if (videos.length < PREDICTION_COMPARISON_COUNT) return insufficient();
+  if (videos.length < PREDICTION_COMPARISON_COUNT) return insufficient(videos.length);
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([endpoint, rates, videos]))
     .digest("hex");
@@ -314,6 +325,7 @@ async function comparisonBaseline(
   key,
   signal,
   expectedVersion = null,
+  onProgress,
 ) {
   const lease = randomUUID();
   const state = await account.claimPredictionBaseline(
@@ -322,14 +334,25 @@ async function comparisonBaseline(
     expectedVersion,
     lease,
   );
-  if (state.status === "ready") return state.baseline;
+  if (state.status === "ready") {
+    onProgress?.({ stage: "baseline_ready", total: state.baseline.count });
+    return state.baseline;
+  }
   if (state.status !== "claimed") return pending();
   let saved = false;
   try {
+    const total = inputs.videos.length;
+    let completed = 0;
+    onProgress?.({ stage: "scoring_history", completed, total });
     const scores = await Promise.all(
       inputs.videos.map(async (video) => {
         try {
-          return await score(endpoint, key, video.input, inputs.rates, signal);
+          const result = await score(endpoint, key, video.input, inputs.rates, signal);
+          if (!result.error && !signal?.aborted) {
+            completed++;
+            onProgress?.({ stage: "scoring_history", completed, total });
+          }
+          return result;
         } catch {
           return unavailable();
         }
@@ -415,6 +438,7 @@ export async function predict(
   signal,
   baseUrl = process.env.AI_PREDICTION_BASE_URL,
   apiKey = process.env.AI_PREDICTION_API_KEY,
+  onProgress,
 ) {
   const key = apiKey?.trim();
   const endpoint = modelEndpoint(baseUrl, key);
@@ -436,6 +460,7 @@ export async function predict(
     };
   let account, history;
   try {
+    onProgress?.({ stage: "loading_history" });
     account = getAccount();
     history = await account.history(new Date(target), signal);
   } catch (error) {
@@ -444,8 +469,8 @@ export async function predict(
       status: error.status === 409 ? 409 : 503,
       error:
         error.status === 409
-          ? "Hubungkan akun TikTok sebelum menghitung prediksi."
-          : "Histori TikTok belum dapat diambil.",
+          ? "Hubungkan akun TikTok di menu Accounts, lalu kembali untuk menghitung prediksi."
+          : "Daftar video TikTok belum bisa dimuat. Periksa akun terhubung, lalu coba lagi.",
     };
   }
   const inputs = comparisonInputs(history, endpoint);
@@ -458,8 +483,11 @@ export async function predict(
       endpoint,
       key,
       signal,
+      null,
+      onProgress,
     );
     if (baseline.error) return baseline;
+    onProgress?.({ stage: "scoring_draft" });
     const result = await score(
       endpoint,
       key,
@@ -477,6 +505,7 @@ export async function predict(
         key,
         signal,
         result.version,
+        onProgress,
       );
       if (baseline.error) return baseline;
     }
