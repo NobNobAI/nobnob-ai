@@ -18,18 +18,64 @@ const inputSchema = z.object({
 
 export const maxDuration = 60;
 
+async function calculate(input, userId, signal, onProgress) {
+  const result = await predict(
+    input,
+    () => accountsService(userId),
+    signal,
+    undefined,
+    undefined,
+    onProgress,
+  );
+  if (result.error)
+    throw new ApiError(result.status ?? 422, result.code ?? "PREDICTION_UNAVAILABLE", result.error);
+  return {
+    label: result.label,
+    comparison_video_count: result.comparison_video_count,
+    receipt: issuePredictionReceipt(userId, result),
+  };
+}
+
+function streamPrediction(request, input, userId) {
+  const lifetime = new AbortController();
+  const signal = AbortSignal.any([request.signal, lifetime.signal]);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      function emit(event) {
+        if (!signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      }
+
+      try {
+        const data = await calculate(input, userId, signal, progress => emit({ progress }));
+        emit({ data });
+      } catch (error) {
+        if (!signal.aborted) emit(await failure(error).json());
+      } finally {
+        if (!lifetime.signal.aborted) controller.close();
+      }
+    },
+    cancel() { lifetime.abort(); },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "private, no-store, no-transform",
+      Vary: "Accept",
+    },
+  });
+}
+
 export async function POST(request) {
   try {
     verifyOrigin(request);
     const { user } = await requireUser();
     const input = inputSchema.parse(await readJson(request));
-    const result = await predict(input, () => accountsService(user.id), request.signal);
-    if (result.error) throw new ApiError(result.status ?? 422, result.code ?? "PREDICTION_UNAVAILABLE", result.error);
-    return success({
-      label: result.label,
-      comparison_video_count: result.comparison_video_count,
-      receipt: issuePredictionReceipt(user.id, result),
-    });
+    if (request.headers.get("accept")?.split(",").some(type => type.trim() === "application/x-ndjson"))
+      return streamPrediction(request, input, user.id);
+    const response = success(await calculate(input, user.id, request.signal));
+    response.headers.set("Vary", "Accept");
+    return response;
   } catch (error) {
     return failure(error);
   }
