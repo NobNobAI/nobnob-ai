@@ -201,7 +201,6 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
     <section aria-label="Prediksi performa" className="overflow-hidden rounded-card border border-border bg-surface p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">Prediksi performa</h2>
-        <span className="rounded-full bg-accent px-2.5 py-1 text-[10px] font-medium text-primary">Simulasi</span>
       </div>
       {result ? (
         <div role="status" className="prediction-result grid min-h-40 place-content-center gap-2 rounded-control border border-border/70 bg-background/70 px-5 text-center">
