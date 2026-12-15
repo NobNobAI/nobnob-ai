@@ -4,6 +4,8 @@ Tanggal rancangan awal: 10 November 2026. Revisi arsitektur publik: **20 Novembe
 
 **Status:** rancangan target implementasi berikutnya. Revisi dokumen yang sama ini tidak berarti kode, SQL, Supabase, SRS atau mockup sudah mengikuti arsitektur baru. Keputusan satu pengguna satu usaha menggantikan akses internal satu usaha sebelumnya.
 
+> **Penyelarasan dengan laporan PLK — 15 Desember 2026.** Rancangan dan catatan sprint awal dipertahankan sebagai riwayat keputusan proyek. Tambahan tentang kebutuhan mitra, perilaku fitur, dan pengujian mengikuti Laporan Akhir PLK Mada Putra, khususnya §3.1.4, §3.2.6–3.2.8, §3.3, dan §4.1.
+
 ## 1. Keputusan produk dan tanggung jawab
 
 NobNob menjadi aplikasi web yang dapat didaftari pengguna umum melalui Google. **Satu pengguna memiliki satu usaha** dengan data terpisah dari pengguna lain. Versi pertama tidak memiliki undangan anggota, role admin/user, whitelist, pemilih usaha, tabel workspace, atau pengelolaan banyak usaha. Akun Google untuk login berbeda dari akun TikTok yang dihubungkan.
@@ -30,6 +32,22 @@ PIC halaman menangani UI, Route Handler, validasi, dan integrasi. **Mada tetap p
 | AI/prediksi | Belum aktif | Sesuai kontrak tim AI dan konfigurasi pemilik |
 
 Balasan TikTok Support menyatakan aplikasi satu bisnis dengan staf terbatas tidak memenuhi review. Pembukaan akses harus menjadi perubahan produk nyata, bukan sekadar mengganti deskripsi pengajuan. Akses publik **tidak menjamin persetujuan API**.
+
+### 1.2 Dasar kebutuhan pengelola dan pemetaan fitur
+
+Pada 18 Oktober 2026, Tim A26-CS172 mewawancarai pengelola UMKM Masakan Khas Madura Mbak Ana di Foodcourt Pojok 6 Benowo, Surabaya. Sebelum merencanakan promosi melalui akun TikTok khusus kedai, mitra sesekali berpromosi melalui Threads pribadi. Tim menggali cara pengelola menyiapkan ide, memilih waktu unggah, dan mencatat kembali video yang telah terbit sambil menangani kegiatan sehari-hari di kedai.
+
+Pengelola UMKM menjadi satu-satunya aktor pengguna dalam use case laporan PLK. Kode P-01–P-05 berikut dipakai untuk menelusuri temuan wawancara sampai keputusan desain, sesuai §3.1.4 PLK.
+
+| ID | Kondisi yang ditemukan atau diturunkan dari wawancara | Kebutuhan pengelola | Tanggapan NobNob |
+| --- | --- | --- | --- |
+| P-01 | Ide muncul sebelum materi dan waktu unggah siap. | Simpan ide saat muncul dan lengkapi kemudian. | Simpan satu Post sebagai Draft tanpa jadwal aktif. Rujuk UC-P01. |
+| P-02 | Konsep, naskah, dan caption disiapkan bertahap di sela kegiatan kedai. | Temukan catatan yang sama dan lanjutkan pekerjaan. | Cari berdasarkan judul, filter berdasarkan status, lalu buka dan sunting detail Post. Rujuk UC-P01. |
+| P-03 | Waktu produksi dan unggah berubah sesuai kesiapan materi. | Tetapkan, pindahkan, atau batalkan jadwal sambil mempertahankan isi. | Simpan jadwal WIB pada Post Terjadwal. Pembatalan mengembalikan status menjadi Draft. Rujuk UC-P02. |
+| P-04 | Video dipublikasikan secara manual melalui TikTok setelah direncanakan di NobNob. | Kaitkan rencana dengan unggahan yang benar dan catat waktu publikasinya. | Pilih video publik yang belum tertaut melalui **Tandai Sudah Upload**. Rujuk UC-P03. |
+| P-05 | Pengelola perlu melihat perkembangan konten sejak persiapan hingga publikasi. | Tinjau status pekerjaan, jadwal unggah, dan hasil video yang sudah terbit. | Dashboard merangkum status, Calendar menampilkan agenda, dan Analytics membaca metrik video tertaut. Rujuk UC-P03 untuk sumber tautan. |
+
+Pengingat unggah mendukung P-03. AI Studio dan prediksi performa mendukung penyusunan serta peninjauan materi sebelum publikasi. Evaluasi demo mencatat tanggapan mitra terhadap fitur pendukung tersebut secara terpisah dari temuan wawancara awal.
 
 ## 2. Stack, arsitektur dan struktur
 
@@ -112,6 +130,10 @@ flowchart LR
 ```
 
 Target Rp0 adalah batas operasional awal, bukan janji kuota tak terbatas. Hosting produksi belum ditetapkan; periksa kuota, dukungan Route Handler, serta ketentuan penggunaan publik/UMKM sebelum dipilih. AI memakai konfigurasi pengguna, bukan kredit bersama yang dijanjikan gratis untuk seluruh pendaftar. Tidak menambah upload file video, email undangan/reset password, atau job sinkronisasi harian. Google menangani kredensial login.
+
+#### Pertimbangan teknologi pada pelaksanaan Capstone
+
+Pertimbangan utama tim adalah menekan biaya awal agar aplikasi dapat diperagakan dan dicoba oleh UMKM. Next.js dipilih karena melanjutkan konsep komponen React yang dipelajari di Asah dan memungkinkan halaman serta Route Handlers dikembangkan dalam satu proyek. Supabase menyediakan penyimpanan PostgreSQL, autentikasi Google, dan kontrol akses per pemilik. Vercel dipakai untuk penerapan web serta menjalankan Workflow pengingat unggah. Paket awal Vercel dan Supabase membantu tim menyiapkan versi Capstone dengan biaya infrastruktur minimal dalam batas pemakaian masing-masing layanan.
 
 ## 3. Database target dan ERD
 
@@ -223,6 +245,10 @@ Tidak mengekspos kolom secret/reference Vault melalui SELECT browser. Operasi ko
 
 Sumber: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Supabase Vault](https://supabase.com/docs/guides/database/vault).
 
+#### Cakupan skema setelah integrasi
+
+ERD di atas menjelaskan enam tabel publik pada rancangan awal. Skema pada [bootstrap NobNob](sql/nobnob_bootstrap.sql) juga mencakup lima tabel privat. Tabel `nobnob_tiktok.oauth_requests` mencatat permintaan OAuth dan pemulihan koneksi. Pengingat memakai `nobnob_reminders.preferences`, `devices`, `jobs`, dan `deliveries` untuk preferensi, langganan perangkat, versi penjadwalan Post, serta upaya pengiriman. Totalnya 11 tabel aplikasi, sebagaimana dicatat pada §3.2.4 PLK. `auth.users` menjadi referensi identitas dari Supabase Auth.
+
 ## 4. Auth publik dan onboarding
 
 1. `/` menjadi website publik yang menjelaskan produk/cara kerja, menyediakan masuk/daftar dan tautan legal langsung. Bukan sekadar mengganti teks pengajuan.
@@ -319,6 +345,20 @@ Tidak ada endpoint Settings whitelist atau role. Tidak perlu workspaceId pada pa
 
 Dukungan foto pada scraper sementara tidak otomatis berarti seluruh alur Posts atau API resmi mendukung foto. Validasi kontrak/UI sebelum memperluasnya; jangan menjanjikan semua foto sudah didukung.
 
+#### Alur penggunaan Posts pada laporan PLK
+
+| Use case | Kebutuhan | Prasyarat dan alur utama | Alternatif dan hasil akhir |
+| --- | --- | --- | --- |
+| UC-P01 · Kelola Draf | P-01, P-02 | Pengelola sudah masuk dan mengisi profil usaha. Pilih **Buat Post**, isi judul dan materi yang tersedia, lalu simpan sebagai Draft. Untuk melanjutkan, cari judul atau filter status, buka detail, dan simpan suntingan. | Perbaiki judul yang ditolak atau ganti kata kunci dan filter jika daftar kosong. Jika detail sudah berubah, muat ulang sebelum menyunting. Draft tetap dapat dibuka kembali dengan jadwal aktif dan tautan video kosong. |
+| UC-P02 · Kelola Jadwal Unggah | P-03 | Dari Draft atau Post Terjadwal, tetapkan tanggal dan jam WIB. Calendar menampilkan agenda sesuai data Post. Saat jadwal digeser, pengingat aktif mengikuti versi jadwal baru. | Server menolak jadwal yang belum diisi atau tidak valid. Pembatalan mengembalikan Post ke Draft, mengosongkan jadwal, dan mempertahankan materi. |
+| UC-P03 · Tandai Sudah Upload | P-04, P-05 | Buka Post Terjadwal setelah video diunggah secara manual ke akun TikTok terhubung. Dari **Tandai Sudah Upload**, tunggu daftar video, pilih satu video publik yang belum tertaut, lalu konfirmasi. Server memeriksa pemilik, status, versi Post, dan bukti pemilihan sebelum menyimpan status, URL kanonis, dan waktu publikasi aktual dalam satu perubahan. | Gunakan **Muat lainnya** jika masih ada halaman berikut. Muat ulang daftar jika pilihan kedaluwarsa, pilih video lain jika sudah tertaut, atau buka Accounts jika koneksi perlu otorisasi ulang. Saat konfirmasi ditolak, penautan tidak disimpan. |
+
+Waktu rencana unggah menjadi acuan Calendar dan Dashboard selama Post Terjadwal. Setelah penautan, Post menggunakan waktu publikasi aktual. Analytics memasukkan video tertaut sesuai tanggal publikasi pada periode yang dipilih. Perubahan judul atau materi pada Post Sudah Upload mempertahankan status dan tautan video.
+
+#### Pengingat unggah
+
+Pengelola mengaktifkan pengingat melalui **Settings → Notifikasi** dan memberi izin browser. Workflow menjadwalkan pengingat untuk semua Post Terjadwal pada 10 menit sebelum waktu unggah dan saat jadwal tiba. Bila Post dijadwalkan kurang dari 10 menit sebelum unggah, pengingat awal dipicu setelah penyimpanan. Perubahan jadwal menghasilkan versi baru. Pembatalan atau penautan video membuat jadwal lama tidak berlaku lagi. Sebelum mengirim, sistem memeriksa versi jadwal, status Post, dan langganan perangkat yang aktif. Tautan notifikasi membuka detail Post. [Rincian pengingat unggah](docs/features/upload-reminders.md)
+
 ### 5.4 TikTok, sinkronisasi dan Analytics
 
 Target memakai Login Kit/Display API dari akun yang memberikan izin. Scope minimum awal `user.info.basic` dan `video.list`, dengan validasi sandbox. Produksi menunggu persetujuan; sandbox bukan jaminan akses produksi permanen.
@@ -334,6 +374,10 @@ Analytics menghitung **video tertaut ke Posts sendiri**. Filter 7/30 hari/rentan
 Validasi field API resmi, termasuk dukungan foto, saves, kelengkapan caption dan histori. Jangan menyamakan semua field scraper dengan Display API.
 
 Sumber: [Display API](https://developers.tiktok.com/docs/en/display-api-overview), [List Videos](https://developers.tiktok.com/docs/en/tiktok-api-v2-video-list/), [Video Object](https://developers.tiktok.com/docs/en/tiktok-api-v2-video-object).
+
+#### Pemulihan koneksi TikTok
+
+Perilaku hasil pengembangan mempertahankan paling banyak satu koneksi aktif per akun NobNob dan keunikan identitas TikTok antar akun. Saat akun TikTok yang masih tertaut ingin dipulihkan di akun NobNob lain, pengelola melakukan otorisasi TikTok baru, lalu menyetujui pemindahan. Jika akun tujuan memiliki koneksi aktif, satu dialog menjelaskan koneksi yang akan dilepas dan koneksi yang akan dipulihkan. Perubahan koneksi hanya diterapkan setelah pengelola mengonfirmasi. Rute `GET/POST /api/accounts/tiktok/recovery` menyediakan rincian permintaan dan menerima keputusan pengguna. [Kontrak Accounts dan histori TikTok](docs/features/accounts-tiktok-history.md)
 
 ### 5.5 AI Studio dan prediksi
 
@@ -364,6 +408,12 @@ Prediksi di modal Buat Post dan AI Studio memakai fungsi backend yang sama. NobN
 **Kontrak historis belum final:** tim AI perlu menyatakan apakah membutuhkan semua postingan lama dengan statistik terkini, rentang tertentu, atau snapshot pada beberapa umur video. Histori model dapat mencakup seluruh video publik tersedia dari koneksi sendiri, bukan hanya subset tertaut untuk Analytics. Jangan mengirim parsial sebagai lengkap atau menganggap angka terkini menyediakan views harian masa lalu. Kebutuhan snapshot memerlukan keputusan penyimpanan baru sebelum implementasi, bukan diam-diam menambah tabel.
 
 Proses AI: satu permintaan awal dan maksimal 20 retry. Server mencatat jumlah, lease dan next_retry_at pada pesan assistant yang sama. Satu request menjalankan satu percobaan; browser menjadwalkan kelanjutan. Key salah/model tidak tersedia/kuota habis tidak diulang langsung; error yang layak mengikuti Retry-After/backoff. Batalkan menghentikan kelanjutan; tindakan simpan yang applied tetap tersimpan. Dashboard menampilkan error pemilik dari response_state/sync_state.
+
+#### Prediksi sebelum publikasi
+
+Panel Posts dan AI Studio memakai penilaian relatif sebelum publikasi. Input prediksi satu draf memakai durasi 10–180 detik, jadwal mendatang dalam WIB, caption yang boleh kosong, dan maksimal 15 hashtag unik dari caption serta kolom Hashtag. Skor draf dibandingkan dengan median skor 10 video terbaru yang memenuhi syarat pada akun yang sama. Hasilnya **Berpotensi Turun** di bawah 90% median, **Berpotensi Stabil** pada 90–110% inklusif, dan **Berpotensi Naik** di atas 110%.
+
+Saat skor pembanding belum tersedia, panel menampilkan jumlah video yang selesai dinilai. Panel juga membedakan daftar kosong, histori kurang dari syarat, pemuatan histori yang belum lengkap, dan kegagalan layanan. Pengguna perlu menghitung ulang jika masukan prediksi berubah. Perbandingan antaride di AI Studio memakai tool tersendiri ketika diminta pengguna. Jika AI Studio menyiapkan usulan konten, pengguna meninjau dan menyetujui **Simpan ke Posts** sebelum catatan dibuat. [Rincian AI Studio](docs/features/ai-studio-agents.md)
 
 ## 6. Setup skema baru dan data lama
 
@@ -458,6 +508,20 @@ Auth/config/pemilik Mada wajib siap sebelum integrasi halaman. Resolver/metadata
 - **UI/publikasi:** desktop/HP, loading/kosong/gagal, halaman publik/legal tanpa sesi dan alur daftar nyata diverifikasi. Lint/build, tes service/RLS dan browser relevan lulus sebelum PR.
 
 Ini kriteria implementasi berikutnya. Verifikasi revisi dokumen terbatas pada konsistensi arsitektur, ERD, API dan tugas; tidak menyatakan migrasi atau pengujian multi-pengguna sudah berjalan.
+
+### 8.1 Keterlacakan kebutuhan Posts dan bukti pengujian
+
+| Kebutuhan | Use case | Skenario penerimaan |
+| --- | --- | --- |
+| P-01 | UC-P01 | Simpan Post dengan judul valid tanpa jadwal lalu buka kembali. Tolak judul kosong. Draft yang tersimpan tidak memiliki tautan video. |
+| P-02 | UC-P01 | Cari dan filter Post, buka detail, lalu ubah materi. Jika versi data sudah berubah, permintaan lama ditolak dan pengguna dapat memuat ulang. |
+| P-03 | UC-P02 | Tetapkan jadwal, pindahkan, lalu batalkan. Calendar mengikuti waktu aktif dan materi tetap tersimpan. Jika pengingat aktif, versi jadwal lama tidak dikirim setelah diganti atau dibatalkan. |
+| P-04 | UC-P03 | Tautkan satu video publik yang belum tertaut. Periksa status, URL, dan waktu publikasi. Uji pilihan yang kedaluwarsa dan video yang sudah tertaut. |
+| P-05 | UC-P03 dan integrasi fitur | Periksa ringkasan status pada Dashboard, agenda pada Calendar, dan metrik video tertaut pada Analytics dengan rentang tanggal yang sesuai waktu publikasi aktual. |
+
+Laporan PLK §3.3.1 mencatat 14 pengujian otomatis Posts yang lulus pada 12 Desember 2026 dengan masukan terkontrol. Tabel di atas merumuskan cara memeriksa ketercapaian tiap kebutuhan. Untuk status kasus yang sudah dijalankan, gunakan matriks dan bukti pengujian pada laporan.
+
+Pada demo awal 7 Desember 2026, perwakilan UMKM mengisi survei setelah menyaksikan tim memperagakan NobNob. Mitra menilai penyimpanan Draft dan informasi potensi performa bermanfaat serta mengapresiasi Calendar dan bantuan ide. Tanggapan tersebut memberi masukan awal tentang relevansi fitur. Kemampuan pengelola menyelesaikan alur secara mandiri masih perlu diperiksa melalui uji coba langsung.
 
 ## 9. Cara kerja tim
 
