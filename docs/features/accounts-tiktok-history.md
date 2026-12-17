@@ -1,13 +1,22 @@
 # Accounts TikTok — penerapan dan kontrak histori
 
-Implementasi memakai Login Kit Web/Display API untuk sandbox terlebih dahulu. Halaman tersedia di /dashboard/accounts setelah login dan onboarding. Tidak ada impor atau penautan Post pada tahap ini. Tidak ada persetujuan produksi yang diklaim.
+Implementasi memakai Login Kit Web/Display API untuk sandbox terlebih dahulu. Halaman tersedia di /dashboard/accounts setelah login dan onboarding. Setelah terhubung, pengguna dapat [mengimpor video publik menjadi Post](../../src/app/api/posts/import-tiktok/route.js) atau [menautkan video ke Post yang sudah ada](../../src/app/api/posts/%5Bid%5D/link-video/route.js). Penerapan OAuth di dokumen ini memakai akun uji Sandbox.
 
-## Langkah Mada
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Antarmuka dan pemilih video | Halaman Accounts mengambil daftar video, menampilkan halaman lanjutan, dan menyediakan impor ke Posts. | [AccountsWorkspace](../../src/features/accounts/AccountsWorkspace.jsx) · [Query daftar video](../../src/features/accounts/useAccountVideos.js) · [Route daftar video](../../src/app/api/accounts/tiktok/videos/route.js) |
+| OAuth TikTok | Route koneksi memulai alur Login Kit. Callback memproses hasil otorisasi dan memakai handler Accounts. | [Connect](../../src/app/api/accounts/tiktok/connect/route.js) · [Callback](../../src/app/api/accounts/tiktok/callback/route.js) · [Handler Accounts](../../src/features/accounts/handlers.js) |
+| Sinkronisasi dan histori | Provider meminta metadata TikTok. Layanan histori menormalisasi video dan menyusun ringkasan untuk fitur yang memerlukannya. | [Provider TikTok](../../src/features/accounts/provider.js) · [Histori video](../../src/features/accounts/history.js) · [Route histori](../../src/app/api/accounts/tiktok/history/route.js) |
+| Pemulihan dan penautan | Route khusus menangani pemulihan koneksi, impor video sebagai Post, dan penautan video ke Post yang sudah ada. | [Pemulihan](../../src/app/api/accounts/tiktok/recovery/route.js) · [Impor](../../src/app/api/posts/import-tiktok/route.js) · [Penautan](../../src/app/api/posts/%5Bid%5D/link-video/route.js) |
+
+## Langkah penerapan
 
 1. Pastikan migrasi akses publik, sesi AI dan S1-10 sudah sesuai project tujuan.
 2. Review lalu jalankan seluruh [20261124000200_nobnob_tiktok_accounts.sql](../../sql/20261124000200_nobnob_tiktok_accounts.sql) sebagai postgres. Role nobnob_tiktok_backend tetap dipakai, tetapi EXECUTE fungsi plaintext lama dicabut. Jangan menjalankan ulang migrasi S1-10 setelah migrasi ini.
 3. Preflight menghentikan migrasi bila accounts.token_secret_id masih terisi. Tidak ada penghapusan/conversi token otomatis. Jika sudah ada token legacy, siapkan konversi backend atau putuskan koneksi lama secara terkontrol sebelum melanjutkan. Jangan mengatasi preflight dengan menghapus data tanpa pemeriksaan.
-4. Aktifkan credential role sesuai [petunjuk S1-10](s1-10-tiktok-vault.md). Gunakan pooler dan role khusus, bukan postgres/service_role. Kode backend memakai pg dengan pool satu koneksi dan verifikasi TLS. Jika project memerlukan CA khusus, isi SUPABASE_DATABASE_CA dengan sertifikat CA resmi; jangan mematikan validasi TLS.
+4. Aktifkan credential role sesuai [panduan koneksi PostgreSQL](#koneksi-postgresql-untuk-tiktok). Gunakan pooler dan role khusus, bukan postgres/service_role. Kode backend memakai pg dengan pool satu koneksi dan verifikasi TLS. Jika project memerlukan CA khusus, isi SUPABASE_DATABASE_CA dengan sertifikat CA resmi; jangan mematikan validasi TLS.
 5. Konfigurasikan aplikasi sandbox di Developer Portal. Aktifkan Login Kit Web dan Display API, scope user.info.basic serta video.list, dan otorisasi akun uji yang diizinkan sandbox.
 6. Daftarkan callback HTTPS persis https://DOMAIN/api/accounts/tiktok/callback. Untuk pengujian OAuth lokal gunakan origin HTTPS yang sudah didaftarkan, bukan callback HTTP localhost. Pastikan pengaturan origin Google/Supabase yang sudah ada sesuai origin tersebut; jangan mengganti login NobNob dengan login TikTok.
 7. Terapkan [migrasi pemulihan koneksi](../../sql/20261208000100_nobnob_tiktok_recovery.sql) sebelum merilis aplikasi yang memakai alur pemulihan.
@@ -23,6 +32,10 @@ TIKTOK_TOKEN_ENCRYPTION_KEY=
 ```
 
 Key enkripsi adalah 32 byte acak, dikodekan base64. Buat sendiri secara lokal menggunakan pengelola secret atau crypto.randomBytes(32).toString("base64"). Jangan kirim atau commit key/credential. Pertahankan key selama koneksi masih dipakai; penggantian key tanpa proses rotasi menyebabkan ciphertext lama tidak dapat dibuka. Pada tahap ini rotasi key memerlukan migrasi terkontrol atau disconnect/reconnect sebelum key lama dibuang.
+
+## Koneksi PostgreSQL untuk TikTok
+
+Aktifkan login role `nobnob_tiktok_backend` setelah migrasi. Di Supabase, salin URI **Transaction pooler** dari proyek tujuan. Gunakan username `nobnob_tiktok_backend.PROJECT_REF`, password khusus role yang sudah di-URL-encode, dan host serta port dari dialog Connect. Simpan URI sebagai `TIKTOK_DATABASE_URL` di environment server. Koneksi tetap memakai verifikasi sertifikat dan dapat memakai `SUPABASE_DATABASE_CA` jika diperlukan.
 
 ## Rahasia dan state
 

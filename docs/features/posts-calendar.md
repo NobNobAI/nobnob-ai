@@ -1,11 +1,45 @@
-# S2-06 — Calendar (Tampilan Bulan, Agenda WIB, & Ubah Jadwal)
+# Posts dan Calendar
 
-- **Acuan kartu Trello:** `S2-06 · Calendar` (`PIC: Cleo`, list `Sprint 02 - FS`)
-- **Padanan draf rancangan:** `S2-C01` pada [`Rancangan_Teknis_dan_Sprint_NobNob.md`](../../Rancangan_Teknis_dan_Sprint_NobNob.md)
-- **Branch kerja lokal:** `dev-cleo` (tersinkron dengan `origin/staging`)
-- **Tanggal pembaruan:** 2026-11-23
+Posts menyimpan rencana konten dari ide awal sampai tertaut ke video TikTok. Calendar memakai jadwal dari Post yang sama. Keduanya memakai sesi pengguna dan profil usaha yang sudah selesai dibuat.
 
-## Ringkasan implementasi
+## Alur pengguna
+
+1. Pilih **Buat Post**, masukkan judul dan materi yang tersedia, lalu simpan sebagai **Draft**. Jadwal dapat diisi kemudian.
+2. Isi tanggal dan jam unggah dalam WIB ketika rencana siap dijadwalkan. Buka Calendar untuk melihat Post pada tampilan Bulan atau Agenda. Gunakan filter status atau buka detail agenda untuk mengubah jadwal.
+3. Jika rencana berubah, pindahkan jadwal atau kembalikan Post ke Draft. Pembatalan menghapus jadwal aktif. Jika pengingat diaktifkan, perubahan jadwal diproses oleh [workflow pengingat](upload-reminders.md).
+4. Setelah video dipublikasikan di TikTok, buka Post dan pilih **Tandai Sudah Upload**. Pilih video publik dari akun terhubung. Konfirmasi menautkan video dan menyimpan waktu publikasi aktual. Buka [Analytics](analytics.md) dan pilih periode yang memuat tanggal publikasi untuk melihat metrik yang tersedia.
+
+## Kontrak API dan validasi
+
+| Aksi | Implementasi | Aturan |
+| --- | --- | --- |
+| Daftar dan buat Post | [`GET /api/posts` dan `POST /api/posts`](../../src/app/api/posts/route.js) | Daftar dan mutasi memakai pemilik dari sesi. Isian divalidasi melalui [skema Post](../../src/features/posts/postSchema.js). |
+| Detail, ubah, dan hapus | [`GET`, `PATCH`, `DELETE /api/posts/[id]`](../../src/app/api/posts/%5Bid%5D/route.js) | [Service Posts](../../src/features/posts/postsService.js) menerapkan akses berdasarkan pemilik. Perubahan jadwal dari Calendar menggunakan nilai `updated_at` untuk mendeteksi perubahan yang terjadi sejak data terakhir dibaca. |
+| Agenda | [`GET /api/calendar`](../../src/app/api/calendar/route.js) | [Service Calendar](../../src/utils/calendar/service.js) menerima `month` atau pasangan `from` dan `to` dengan rentang maksimal 62 hari, serta filter `statuses`. Pembacaan agenda menyertakan Post yang memiliki jadwal, dengan status Terjadwal dan Sudah Upload. |
+| Tautkan video | [`POST /api/posts/[id]/link-video`](../../src/app/api/posts/%5Bid%5D/link-video/route.js) | Video dipilih melalui [dialog penautan](../../src/features/posts/LinkVideoForm.jsx). ID video yang sama dibatasi per pengguna. |
+
+[Helper waktu WIB](../../src/utils/time/wib.js) membentuk batas hari dan bulan untuk kolom waktu basis data. [Dialog Calendar](../../src/components/calendar/CalendarPostDialog.jsx) dan [query key Posts](../../src/features/posts/queryKeys.js) menghubungkan perubahan jadwal ke penyegaran daftar dan agenda. Perlindungan akses juga diterapkan melalui [skema SQL dan RLS](../../sql/nobnob_bootstrap.sql).
+
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Daftar, formulir, dan detail | Komponen Posts menangani pencarian, status, pengisian formulir, dan detail Post. | [Daftar Posts](../../src/features/posts/PostsList.jsx) · [Formulir Post](../../src/features/posts/PostForm.jsx) · [Detail Post](../../src/features/posts/PostDetail.jsx) |
+| Pembaruan tampilan setelah mutasi | Klien Posts mengirim permintaan API dan query key menghubungkan penyegaran cache daftar serta Calendar. | [Klien Posts](../../src/features/posts/postsApi.js) · [Query key](../../src/features/posts/queryKeys.js) · [Tampilan Calendar](../../src/components/calendar/CalendarWorkspace.jsx) |
+
+## Bukti verifikasi
+
+| Skenario | Hasil yang perlu diperiksa |
+| --- | --- |
+| Draft tanpa jadwal | Draft tersimpan dan bisa dibuka kembali. |
+| Input Terjadwal tidak lengkap | Penyimpanan ditolak dengan pesan yang menunjukkan tanggal atau jam yang perlu diisi. |
+| Jadwalkan, ubah, lalu batalkan | Agenda tampil sesuai tanggal WIB, berpindah setelah jadwal diubah, lalu keluar dari agenda aktif saat Post dikembalikan ke Draft. |
+| Penautan video | Konfirmasi mengubah status, menyimpan tautan dan waktu terbit aktual, serta menolak penautan ganda. |
+| Dua akun | Daftar dan Calendar akun kedua hanya memuat Post milik akun tersebut. |
+
+Gunakan [skenario Capstone](../../README.md#skenario-verifikasi-capstone) untuk mencatat versi dan lingkungan uji. [Catatan sprint Calendar](https://github.com/NobNobAI/nobnob-ai/blob/46d9ac4bf36da1adc7a389bd624c5ebf7d31ae98/docs/features/s2-06-calendar.md#hasil-verifikasi) memuat pengujian lokal pada versi sprint.
+
+## Catatan teknis Calendar pada sprint awal
 
 - **Helper zona waktu WIB (`Asia/Jakarta`, UTC+7):**
   - Menangani batas hari & bulan WIB terhadap `timestamptz` UTC menggunakan interval setengah terbuka `[start_utc, end_exclusive_utc)`, format tanggal/jam WIB, validasi tanggal/jam, dan penyusun grid kalender 7 kolom (Senin–Minggu).

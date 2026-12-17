@@ -2,6 +2,16 @@
 
 AI Studio menyimpan percakapan dan jawaban. Tool baca memakai data pengguna yang terverifikasi. Tool perubahan Post menampilkan usulan yang harus disetujui melalui chat. Google Trends Indonesia memberi topik penelusuran. Model prediksi menggunakan histori TikTok akun yang terhubung.
 
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Konfigurasi penyedia | Settings menyimpan pilihan penyedia dan menguji koneksi. | [Antarmuka Settings](../../src/features/settings/SettingsPage.jsx) · [Route konfigurasi](../../src/app/api/settings/ai/route.js) · [Route tes koneksi](../../src/app/api/settings/ai/test/route.js) |
+| Percakapan dan streaming | UI menampilkan percakapan. Route run menjalankan agent, adapter membaca respons penyedia dan menangani percobaan ulang, dan event stream menyampaikan progres ke klien. | [Antarmuka AI Studio](../../src/features/ai/AiStudio.jsx) · [Route run](../../src/app/api/ai/conversations/%5Bid%5D/run/route.js) · [Agent run](../../src/features/ai/agentRun.js) · [Adapter penyedia](../../src/features/ai/chatProvider.js) · [Event stream](../../src/features/ai/eventStream.js) |
+| Konteks dan riset | Agent memilih tool untuk mencari referensi, membaca halaman, dan mengambil data ruang kerja sesuai permintaan. | [Instruksi agent](../../src/features/ai/agentRun.js) · [Tool AI](../../src/features/ai/agentTools.js) · [Tren](../../src/features/ai/trends.js) · [Riset web](../../src/features/ai/webResearch.js) |
+| Prediksi draf dan pembandingan ide | Web memanggil regresi untuk label relatif satu draf, serta classifier untuk mengurutkan beberapa kandidat. | [Panel prediksi](../../src/features/posts/PostPrediction.jsx) · [API prediksi web](../../src/app/api/predictions/route.js) · [Integrasi model](../../src/features/ai/agentPrediction.js) · [Serving FastAPI](https://github.com/NobNobAI/nobnob-prediction-api/blob/61523dbb700753b36403cbe6660d85a28d630c88/app.py) |
+| Persetujuan dan penyimpanan | Route persetujuan memproses usulan yang dipilih pengguna. Repository agent menangani penyimpanan hasil percakapan dan penerapan usulan. | [Route persetujuan](../../src/app/api/ai/conversations/%5Bid%5D/proposal/route.js) · [Repository AI](../../src/features/ai/agentRepository.js) · [Service percakapan](../../src/features/ai/aiService.js) |
+
 ## Aktivasi
 
 1. Jalankan migrasi `sql/20261125000100_nobnob_ai_agent.sql` setelah migrasi penyimpanan chat. Aktifkan login role `nobnob_ai_backend` melalui SQL Editor dengan password tersendiri. Role memiliki izin terbatas untuk percakapan dan Post serta tidak mewarisi role lain.

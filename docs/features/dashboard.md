@@ -2,6 +2,14 @@
 
 Dashboard pada /dashboard menggunakan Post milik pengguna yang sedang masuk. Halaman mengikuti tema, font, dan shell NobNob. Akses data menggunakan guard sesi/onboarding, filter UUID pemilik pada service, RLS, serta query key berawalan UUID pengguna.
 
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Ringkasan ruang kerja | Halaman Dashboard memuat kartu status, grafik aktivitas, agenda, dan daftar Post terbaru. | [Halaman Dashboard](../../src/app/dashboard/page.jsx) · [DashboardOverview](../../src/features/dashboard/DashboardOverview.jsx) |
+| API dan pengolahan data | Route Dashboard menerima filter dan memakai service untuk membaca Post pemilik serta membentuk ringkasan. | [Route Dashboard](../../src/app/api/dashboard/route.js) · [Service Dashboard](../../src/features/dashboard/dashboardService.js) · [Klien API](../../src/features/dashboard/dashboardApi.js) |
+| Pratinjau dan performa | Panel pratinjau membuka detail Post. Ringkasan performa memakai data yang juga dibaca Analytics. | [Pratinjau Post](../../src/features/dashboard/PostPreview.jsx) · [Ringkasan performa](../../src/features/dashboard/PerformanceSummary.jsx) · [Klien Analytics](../../src/utils/analytics/analyticsApi.js) |
+
 ## Perilaku yang tersedia
 
 - Empat kartu jumlah: Semua Post, Draft, Terjadwal, dan Sudah Upload. Jumlah mencakup seluruh catatan pemilik; pilihan kartu hanya memfilter enam pembaruan terbaru.
@@ -43,35 +51,19 @@ Respons memakai data dan meta:
 
 Metadata dibatasi pada id, title, status, scheduled_at, created_at, updated_at. Service membaca metadata bertahap per 500 baris agar jumlah tidak terpotong batas provider. Jika satu halaman gagal, hasil parsial tidak dinyatakan sebagai ringkasan lengkap. Error memakai 503 DASHBOARD_UNAVAILABLE serta format bersama. Respons tidak disimpan pada cache publik atau browser storage.
 
-## Batas implementasi
+## Batas dan verifikasi
 
-Tidak ada migrasi, perubahan konfigurasi Supabase, layanan TikTok, atau model AI. Agregasi Analytics Cleo sudah diintegrasikan; error proses AI belum menjadi bagian tahap ini. Rentang tanggal khusus di luar pilihan 7/30 hari belum ditambahkan. Pengelolaan konten tetap berada pada Posts.
+Dashboard menampilkan aktivitas 7 atau 30 hari. Pengelolaan konten tersedia melalui [Posts dan Calendar](posts-calendar.md). Gunakan [Analytics](analytics.md) untuk rentang tanggal khusus.
 
-## Verifikasi dan bahan manual Arjuna
+Untuk demo, ganti filter agenda dan buka pratinjau Post di desktop dan HP. Untuk verifikasi lokal, jalankan tes Dashboard dan browser jika suite tes tersedia. [Panduan pengujian](../../README.md#pengujian-dan-kontribusi).
 
-Tes perhitungan mencakup hari WIB, periode lintas tahun, filter/status, pagination metadata lebih dari 500, daftar harian lima item, tanggal/halaman tidak valid, agenda pada batas tanggal, serta kegagalan halaman. Tes browser mencakup guard, isolasi pemilik, filter, pembuatan dan invalidasi cache, agenda, penelusuran tanggal, pagination, pratinjau desktop/HP, Escape/fokus, navigasi Kelola Post, Post terhapus, dan kondisi kosong/error.
-
-Perintah:
-- node --test tests/dashboard.test.mjs
-- npx playwright test tests/browser/dashboard.spec.mjs
-
-Folder tests diabaikan Git sesuai konfigurasi yang sudah ada. Screenshot lokal berada di manual-book/dashboard/gambar, juga diabaikan Git:
-- dashboard-desktop.png
-- dashboard-mobile.png
-- dashboard-agenda-terlewat.png
-- dashboard-konten-harian.png
-- dashboard-pratinjau-desktop.png
-- dashboard-pratinjau-hp.png
-
-Screenshot berasal dari aplikasi dengan data fixture lokal dan tidak menyatakan integrasi TikTok sudah aktif. Arjuna dapat menyusun alur membaca ringkasan, memilih periode/tanggal, menelusuri konten, memfilter agenda, membuka/menutup pratinjau, dan menuju detail Post.
-
-## Integrasi Analytics Cleo — 24 November 2026
+## Integrasi Analytics
 
 Dashboard dan Analytics memakai analyticsQueryOptions serta query key [userId, "analytics", { period }]. Pilihan 7/30 hari Dashboard diteruskan ke Analytics melalui parameter period saat membuka Lihat Analytics. Perpindahan halaman menggunakan cache TanStack Query yang sama selama masih segar; perubahan filter status, tanggal aktivitas, dan agenda tidak mengulang permintaan statistik. Mutasi Posts tetap menginvalidasi kedua halaman. Muat Ulang Dashboard menyegarkan ringkasan aktivitas dan laporan Analytics secara terpisah.
 
 Ringkasan Performa video menampilkan views, likes, comments, shares dan maksimal tiga konten dengan views tertinggi. Judul membuka pratinjau Post yang sama. Ringkasan hanya tampil apabila setidaknya satu metrik tersedia, termasuk nilai nol yang benar. Data kosong/tidak tersedia tidak menambahkan kartu statistik kosong. Kegagalan endpoint menampilkan pesan/coba lagi, sementara data terakhir yang berhasil tetap ditandai.
 
-Perhitungan berasal dari createAnalyticsService dan aggregateLinkedVideoStats milik Cleo, bukan perhitungan Dashboard tambahan. Hanya Post Sudah Upload dengan video_url milik sesi yang dibaca. Service membaca bertahap 500 baris dan meneruskan AbortSignal; kegagalan halaman menghentikan laporan, bukan mengembalikan total terpotong.
+Perhitungan berasal dari createAnalyticsService dan aggregateLinkedVideoStats yang juga dipakai halaman Analytics. Hanya Post Sudah Upload dengan video_url milik sesi yang dibaca. Service membaca bertahap 500 baris dan meneruskan AbortSignal; kegagalan halaman menghentikan laporan, bukan mengembalikan total terpotong.
 
 Statistik berasal dari TikTok Display API melalui koneksi pengguna. Server mengirim ID video tertaut ke `/v2/video/query/` dalam batch maksimal 20 ID, hingga tiga batch serentak dengan batas keseluruhan 15 detik. Cache memori server dipisahkan per pengguna dan versi koneksi, berlaku lima menit, dan dapat hilang saat instance berganti. Waktu pengambilan pada UI mengikuti waktu data diambil dari TikTok. Metrik yang tidak tersedia tetap kosong. Jika semua batch gagal, pengguna dapat mencoba kembali. Jika akun terputus, pengguna dapat menyambungkannya melalui Accounts.
 

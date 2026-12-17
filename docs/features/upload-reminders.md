@@ -2,6 +2,14 @@
 
 Pengguna mengaktifkan Web Push di Settings. NobNob mengirim pengingat untuk semua Post Terjadwal pada 10 menit sebelum jadwal dan saat jadwal tiba. Jika waktu unggah kurang dari 10 menit lagi, pengingat pertama dipicu setelah penyimpanan jadwal. Tautan notifikasi membuka detail Post.
 
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Aktivasi di perangkat | Settings meminta izin notifikasi dan mengirim langganan Web Push melalui API. | [Settings Notifikasi](../../src/features/settings/NotificationSettings.jsx) · [Route notifikasi](../../src/app/api/settings/notifications/route.js) · [Skema langganan](../../src/features/reminders/subscription.js) |
+| Menjadwalkan pengingat | Perubahan Post dan preferensi menjadi dasar pekerjaan. Starter mengambil pekerjaan tertunda, lalu workflow memproses pengingat awal dan saat jadwal tiba. | [Migrasi dan trigger jadwal](../../sql/20261208000200_nobnob_upload_reminders.sql) · [Starter workflow](../../src/features/reminders/start.js) · [Workflow unggah](../../src/features/reminders/uploadReminder.js) |
+| Pengiriman ke perangkat | Layanan pengiriman mengambil perangkat yang memenuhi syarat. Service worker menampilkan notifikasi dan menangani pembukaan tautan Post. | [Pengiriman Web Push](../../src/features/reminders/send.js) · [Akses database pengingat](../../src/features/reminders/database.js) · [Service worker](../../public/upload-reminders-sw.js) |
+
 ## Penerapan
 
 1. Review dan terapkan migrasi [pengingat unggah](../../sql/20261208000200_nobnob_upload_reminders.sql) di proyek uji. Migrasi menyiapkan jadwal masa depan yang sudah ada.

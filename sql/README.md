@@ -100,7 +100,7 @@ Uji lokal: `node --test tests/ai-storage.test.mjs`. Periksa function, grant, pen
 
 Migrasi [20261124000100_nobnob_tiktok_vault.sql](20261124000100_nobnob_tiktok_vault.sql) dijalankan Mada setelah skema akses publik, termasuk untuk project baru yang sudah memakai bootstrap versi 22 November. Tidak mengganti migrasi/bootstrap lama. Membuat role backend NOLOGIN dan tiga fungsi privat: save_tokens, read_tokens, disconnect. Tidak menggunakan service_role, tidak membuka RPC pembaca token untuk browser, dan tidak mengubah Auth/Post.
 
-Petunjuk credential backend, parameter, contoh hasil, dan pemeriksaan staging: [kontrak S1-10](../docs/features/s1-10-tiktok-vault.md). Migrasi belum dijalankan ke Supabase dari sesi ini. Uji lokal: node --test tests/tiktok-vault.test.mjs; Vault menggunakan contract double, bukan ekstensi enkripsi asli.
+Gunakan [panduan koneksi PostgreSQL untuk TikTok](../docs/features/accounts-tiktok-history.md#koneksi-postgresql-untuk-tiktok) untuk setup saat ini. Lihat [riwayat kontrak S1-10](../docs/features/vault-tiktok.md) untuk parameter dan contoh dari versi sprint. Migrasi belum dijalankan ke Supabase dari sesi ini. Uji lokal: node --test tests/tiktok-vault.test.mjs; Vault menggunakan contract double, bukan ekstensi enkripsi asli.
 
 ## Accounts TikTok dan enkripsi backend
 
