@@ -1,10 +1,21 @@
-# S1-07 — Kontrak Data Calendar, Analytics, & Aturan Agregasi
+# Kontrak Calendar dan Analytics
+
+## Acuan implementasi saat ini
+
+Lihat [Posts dan Calendar](posts-calendar.md) dan [Analytics](analytics.md) untuk perilaku aplikasi dan skenario verifikasi terkini. Bagian berikut mempertahankan draf awal, contoh payload, dan keputusan yang masih menunggu persetujuan saat dokumen dibuat.
+
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Calendar dan mutasi jadwal | Route Calendar membaca agenda dan dialog memakai route Post untuk perubahan jadwal. | [Route Calendar](../../src/app/api/calendar/route.js) · [Service Calendar](../../src/utils/calendar/service.js) · [Route ubah Post](../../src/app/api/posts/%5Bid%5D/route.js) |
+| Analytics dan metrik TikTok | Route Analytics merangkai service agregasi dengan layanan Accounts. Skema awal tetap tercatat di kontrak sprint. | [Route Analytics](../../src/app/api/analytics/route.js) · [Agregasi metrik](../../src/utils/analytics/aggregation.js) · [Layanan Accounts](../../src/features/accounts/accountsService.js) · [Skema aplikasi dan kepemilikan](../../sql/nobnob_bootstrap.sql) |
 
 - **Acuan kartu Trello:** `S1-07 · Kontrak Calendar dan Analytics` (`PIC: Cleo`)
 - **Padanan draf rancangan:** `S1-09` pada [`Rancangan_Teknis_dan_Sprint_NobNob.md`](../../Rancangan_Teknis_dan_Sprint_NobNob.md)
 - **Status:** **Siap review Mada dan Novan** *(belum disepakati lintas tim hingga review PR `#S1-07` selesai)*
 - **Tanggal penyusunan:** 2026-11-19
-- **Fixture pendamping (simulasi):** [`fixtures/s1-07-calendar-analytics.fixture.json`](fixtures/s1-07-calendar-analytics.fixture.json)
+- **Fixture pendamping (simulasi):** [`../../src/utils/analytics/fixtures/analytics-simulation.json`](../../src/utils/analytics/fixtures/analytics-simulation.json)
 
 > **Catatan keamanan & non-persistensi:**
 > - Contoh payload dan fixture pada dokumen ini berlabel **simulasi**, bukan data TikTok nyata.
@@ -388,7 +399,7 @@ Hasil payload `GET /api/analytics?preset=7d` (sama persis dengan keluaran fungsi
 }
 ```
 
-Contoh skenario tambahan (lengkap dengan angka sah `0`, periode kosong `empty_in_period`, dan error gagal total `failed`) tersedia di [`fixtures/s1-07-calendar-analytics.fixture.json`](fixtures/s1-07-calendar-analytics.fixture.json).
+Contoh skenario tambahan (lengkap dengan angka sah `0`, periode kosong `empty_in_period`, dan error gagal total `failed`) tersedia di [`../../src/utils/analytics/fixtures/analytics-simulation.json`](../../src/utils/analytics/fixtures/analytics-simulation.json).
 
 ---
 
@@ -403,6 +414,6 @@ Contoh skenario tambahan (lengkap dengan angka sah `0`, periode kosong `empty_in
 
 ## 8. Hasil verifikasi dokumen
 
-- Validasi sintaks JSON pada [`fixtures/s1-07-calendar-analytics.fixture.json`](fixtures/s1-07-calendar-analytics.fixture.json) lolos tanpa error.
+- Validasi sintaks JSON pada [`../../src/utils/analytics/fixtures/analytics-simulation.json`](../../src/utils/analytics/fixtures/analytics-simulation.json) lolos tanpa error.
 - Pemeriksaan kecocokan terhadap skema [`sql/20261110000100_nobnob_initial_schema.sql`](../../sql/20261110000100_nobnob_initial_schema.sql) dan [`src/components/Controls.jsx`](../../src/components/Controls.jsx) sesuai pada 2026-11-19.
 - Perubahan hanya berupa dokumentasi dan fixture simulasi (tidak ada perubahan kode aplikasi Next.js sehingga `build`/`lint` tidak terpengaruh; tetap diperiksa validitas JSON dan tautan lokal).

@@ -572,7 +572,7 @@ Overview interaktif telah memakai data Posts pemilik melalui GET /api/dashboard:
 
 Migrasi 20261124000100_nobnob_tiktok_vault.sql menyiapkan penyimpanan access/refresh token per koneksi dengan role PostgreSQL khusus nobnob_tiktok_backend, tanpa service_role. Role awalnya NOLOGIN; credential TIKTOK_DATABASE_URL diaktifkan Mada dan hanya tersedia di environment backend. Fungsi privat save_tokens/read_tokens/disconnect dipanggil melalui koneksi PostgreSQL khusus, bukan RPC authenticated. UUID pemilik berasal dari guard sesi server terverifikasi; fungsi ini mempercayai identitas backend dan tidak memakai auth.uid() dari koneksi database khusus.
 
-Browser hanya membaca metadata akun/status, bukan token atau reference Vault. Pekerjaan ini khusus TikTok; has_api_key dan secret AI belum diimplementasikan. OAuth/Route Handler Accounts belum tersedia, dan penerapan staging belum diverifikasi. Kontrak, parameter, contoh respons dan petunjuk penerapan ada di [S1-10 Vault TikTok](docs/features/s1-10-tiktok-vault.md). Bootstrap versi 22 November tetap baseline; pada project baru jalankan migrasi Vault sesudahnya.
+Browser hanya membaca metadata akun/status, bukan token atau reference Vault. Pekerjaan ini khusus TikTok; has_api_key dan secret AI belum diimplementasikan. OAuth/Route Handler Accounts belum tersedia, dan penerapan staging belum diverifikasi. Kontrak, parameter, contoh respons dan petunjuk penerapan ada di [S1-10 Vault TikTok](docs/features/vault-tiktok.md). Bootstrap versi 22 November tetap baseline; pada project baru jalankan migrasi Vault sesudahnya.
 
 ### Accounts TikTok dan histori — 25 November 2026
 
