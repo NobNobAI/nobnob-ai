@@ -114,7 +114,7 @@ function loadS107SimulationFixture() {
   try {
     const fixturePath = path.resolve(
       process.cwd(),
-      "docs/features/fixtures/s1-07-calendar-analytics.fixture.json",
+      "src/utils/analytics/fixtures/analytics-simulation.json",
     );
     const raw = fs.readFileSync(fixturePath, "utf8");
     cachedFixture = JSON.parse(raw);
@@ -127,7 +127,7 @@ function loadS107SimulationFixture() {
 
 /**
  * Derive deterministic simulation items directly from
- * `docs/features/fixtures/s1-07-calendar-analytics.fixture.json`.
+ * `src/utils/analytics/fixtures/analytics-simulation.json`.
  */
 export function buildSimulationAnalyticsItems(fixture = loadS107SimulationFixture()) {
   const partialScenario = fixture?.analytics_scenarios?.partial_7d?.data;

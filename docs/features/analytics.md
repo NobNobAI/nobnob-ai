@@ -1,12 +1,41 @@
-# S2-07 — Analytics (Modul Agregasi Bersama, Service WIB, & `GET /api/analytics`)
+# Analytics
 
-- **Acuan kartu Trello:** `S2-07 · Analytics` & `S1-07 · Kontrak Calendar dan Analytics` (`PIC: Cleo`)
-- **Padanan draf rancangan:** `S2-C02`, `S2-C03`, `S2-C04`, `S2-C05` pada [`Rancangan_Teknis_dan_Sprint_NobNob.md`](../../Rancangan_Teknis_dan_Sprint_NobNob.md)
-- **Kontrak pendamping:** [`docs/features/s1-07-kontrak-calendar-dan-analytics.md`](s1-07-kontrak-calendar-dan-analytics.md)
-- **Fixture simulasi:** [`docs/features/fixtures/s1-07-calendar-analytics.fixture.json`](fixtures/s1-07-calendar-analytics.fixture.json)
-- **Tanggal pembaruan:** 2026-11-23
+Analytics menampilkan tayangan, suka, komentar, dan bagikan dari Post **Sudah Upload** yang sudah ditautkan ke video TikTok. Pilih **7 Hari**, **30 Hari**, atau **Rentang Khusus**. Untuk memeriksa sebuah video, pilih periode yang memuat tanggal publikasinya dalam WIB.
 
----
+## Membaca hasil
+
+- Kartu merangkum metrik video yang masuk periode terpilih. Grafik mengelompokkan metrik terkini berdasarkan **tanggal publikasi video**. Peringkat konten mengurutkan video tertaut menurut metrik yang dipilih.
+- Metrik berasal dari TikTok Display API. Nilai nol menunjukkan metrik tersedia dengan nilai nol. Metrik yang belum tersedia tetap kosong. Video tanpa tanggal publikasi yang valid tidak masuk agregasi periode.
+- Ringkasan performa di [Dashboard](dashboard.md) memakai layanan yang sama. Perubahan metrik antarwaktu memerlukan histori pengukuran tersendiri.
+
+## Endpoint dan implementasi
+
+| Bagian | Cara kerja | Rujukan |
+| --- | --- | --- |
+| Permintaan | `GET /api/analytics` menerima `period=7d`, `30d`, atau `custom`. Untuk `custom`, isi `from` dan `to` dalam format `YYYY-MM-DD` dengan rentang maksimal 90 hari. Periode awal adalah 30 hari. | [Route](../../src/app/api/analytics/route.js) · [Validasi permintaan](../../src/utils/analytics/service.js) |
+| Akses data | Server mengambil Post tertaut milik pengguna dari sesi dan menggabungkan metrik TikTok berdasarkan ID video. | [Layanan Analytics](../../src/utils/analytics/service.js) · [Accounts TikTok](accounts-tiktok-history.md) |
+| Agregasi | Layanan mengelompokkan metrik dalam WIB untuk membentuk total, grafik per tanggal publikasi, dan peringkat. | [Agregasi](../../src/utils/analytics/aggregation.js) · [Waktu WIB](../../src/utils/time/wib.js) |
+| Antarmuka | Halaman menyediakan filter periode, keadaan memuat, ringkasan metrik, grafik, dan peringkat. | [Antarmuka Analytics](../../src/components/analytics/AnalyticsWorkspace.jsx) |
+
+## Data aktual dan simulasi
+
+Endpoint memakai `source=live` secara default. Saat `source=simulation` diminta, endpoint memakai [fixture Analytics](../../src/utils/analytics/fixtures/analytics-simulation.json) dan menandai respons dengan `meta.isSimulation`. Untuk bukti statistik aktual, gunakan akun TikTok yang terhubung dengan Post yang sudah tertaut.
+
+## Verifikasi Capstone
+
+| Skenario | Hasil yang diperiksa |
+| --- | --- |
+| Video tertaut masuk periode | Video muncul saat tanggal publikasinya masuk rentang dan keluar dari agregasi saat filter dipindah ke periode lain. |
+| Metrik nol dan belum tersedia | Nilai nol tetap terlihat sebagai angka. Metrik yang belum diperoleh tampil kosong. |
+| Periode kosong | Halaman menunjukkan bahwa belum ada video tertaut yang dipublikasikan pada rentang itu. |
+| Rentang khusus tidak valid | Endpoint menolak input dan antarmuka menampilkan pesan yang dapat ditindaklanjuti. |
+| Mode simulasi | Respons memakai contoh data dan menandai sumbernya sebagai simulasi. |
+
+Catat akun, periode, sumber data dan versi aplikasi pada bukti yang ditautkan ke [status akhir](capstone-status-akhir.md) dan [checklist teknis](capstone-checklist-teknis.md). [Riwayat kontrak dan payload sprint Analytics](https://github.com/NobNobAI/nobnob-ai/blob/46d9ac4bf36da1adc7a389bd624c5ebf7d31ae98/docs/features/s2-07-analytics.md).
+
+## Referensi kontrak awal Analytics
+
+Bagian di bawah mempertahankan contoh respons, struktur agregasi, dan catatan sprint untuk penelusuran. Gunakan kontrak pada bagian Endpoint dan implementasi di atas ketika memeriksa aplikasi saat ini.
 
 ## 1. Ringkasan Arsitektur & File
 
@@ -112,7 +141,7 @@ import {
   - Apabila `fetchLiveMetrics` tersedia, metrik nyata digabungkan berdasarkan `videoId` dan `meta.dataSource = "tiktok_live"`.
 - **`source=simulation`:**
   - Hanya aktif bila diminta secara eksplisit (`?source=simulation`).
-  - Memuat item simulasi dari `docs/features/fixtures/s1-07-calendar-analytics.fixture.json`, memfilternya sesuai rentang WIB `[from, to]` yang diminta, serta menandai `meta.dataSource = "simulation"`, `meta.isSimulation = true`, dan `meta.notice` berbahasa Indonesia.
+  - Memuat item simulasi dari `src/utils/analytics/fixtures/analytics-simulation.json`, memfilternya sesuai rentang WIB `[from, to]` yang diminta, serta menandai `meta.dataSource = "simulation"`, `meta.isSimulation = true`, dan `meta.notice` berbahasa Indonesia.
 
 ### Contoh Respons Sukses (`200 OK`, `Cache-Control: private, no-store`)
 

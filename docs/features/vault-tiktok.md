@@ -1,8 +1,20 @@
-# S1-10 — Vault token TikTok dan akses khusus backend
+# Vault TikTok
+
+## Acuan penerapan saat ini
+
+Gunakan [Accounts TikTok dan panduan koneksi PostgreSQL](accounts-tiktok-history.md#koneksi-postgresql-untuk-tiktok) untuk penerapan. Migrasi Accounts menggantikan jalur token plaintext dengan fungsi ciphertext. Kontrak fungsi, contoh respons, dan langkah penerapan di bagian berikut berasal dari tahap awal Vault. [Migrasi Vault awal](../../sql/20261124000100_nobnob_tiktok_vault.sql) · [Migrasi Accounts TikTok](../../sql/20261124000200_nobnob_tiktok_accounts.sql).
 
 Status: migrasi disiapkan dan kontrak diuji lokal; belum diterapkan/terverifikasi pada staging. OAuth TikTok dan endpoint Accounts belum diimplementasikan oleh perubahan ini. Key AI tidak termasuk migrasi ini.
 
 > **Pembaruan 25 November 2026:** untuk implementasi Accounts gunakan [migrasi dan panduan terbaru](accounts-tiktok-history.md). Fungsi plaintext di bawah hanya riwayat kontrak S1-10; grant backend-nya dicabut oleh migrasi 20261124000200. Jangan memakai save_tokens/read_tokens/disconnect lama atau menjalankan ulang S1-10 setelah migrasi baru.
+
+## Rujukan implementasi
+
+| Bagian | Yang diperiksa | File kode |
+| --- | --- | --- |
+| Penyimpanan token saat ini | Backend mengenkripsi token dan repository mengakses fungsi privat PostgreSQL yang menyimpan ciphertext. | [Enkripsi token](../../src/features/accounts/tokenCrypto.js) · [Repository Accounts](../../src/features/accounts/repository.js) · [Migrasi Accounts](../../sql/20261124000200_nobnob_tiktok_accounts.sql) |
+| Pemakaian token oleh OAuth dan layanan video | Handler dan service Accounts memakai token yang diperlukan untuk koneksi serta permintaan TikTok. | [Handler Accounts](../../src/features/accounts/handlers.js) · [Service Accounts](../../src/features/accounts/accountsService.js) · [Provider TikTok](../../src/features/accounts/provider.js) |
+| Pemulihan koneksi | Route pemulihan dan migrasi khusus menangani pengikatan ulang akun TikTok yang sudah memiliki koneksi sebelumnya. | [Route pemulihan](../../src/app/api/accounts/tiktok/recovery/route.js) · [Migrasi pemulihan](../../sql/20261208000100_nobnob_tiktok_recovery.sql) |
 
 ## Baca ini dahulu
 
