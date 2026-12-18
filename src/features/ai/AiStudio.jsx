@@ -167,7 +167,7 @@ function QuickPrompt({ draft, disabled, onSelect }) {
         popover="auto"
         role="group"
         aria-label="Daftar Quick Prompt"
-        className="fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-card border border-border bg-surface p-1.5 text-foreground shadow-lg"
+        className="fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-card border border-border bg-surface p-1.5 text-foreground shadow-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {quickPrompts.map(([title, prompt]) => (
           <button
