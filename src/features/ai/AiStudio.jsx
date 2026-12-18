@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   useInfiniteQuery,
@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useWorkspace } from "@/components/WorkspaceQueryProvider";
-import NobNobBrand, { NobNobMark } from "@/components/NobNobBrand";
+import NobNobBrand from "@/components/NobNobBrand";
 import { invalidatePosts } from "../posts/queryKeys";
 import { aiRequest, runAiMessage } from "./aiApi";
 import { uuidSchema, sendMessageSchema } from "./aiSchema";
@@ -124,6 +124,69 @@ const starters = [
     path: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z",
   },
 ];
+
+const MAX_DRAFT_LENGTH = 10_000;
+const quickPrompts = [
+  ["Cari ide konten","Buat [jumlah ide] ide konten tentang [topik] untuk [target audiens]. Tujuannya [tujuan konten]. Sertakan pembuka singkat untuk tiap ide."],
+  ["Riset topik dan tren","Riset [topik] untuk bahan konten. Cari tren yang relevan dengan [target audiens] dan sertakan sumbernya."],
+  ["Tulis naskah dan caption","Tulis naskah video tentang [topik] dengan durasi [durasi] dan gaya [gaya bahasa]. Sertakan caption, hashtag, dan ajakan bertindak."],
+  ["Cari konten lama","Cari hingga [jumlah Post] konten lama di akun saya yang berkaitan dengan [topik]. Ringkas hasilnya dan tampilkan metriknya jika tersedia."],
+  ["Cek performa konten","Tinjau performa konten saya selama [periode]. Fokus pada [metrik] dan jelaskan pola yang bisa dipakai untuk konten berikutnya."],
+  ["Bandingkan ide","Bandingkan [ide pertama] dan [ide kedua] untuk mencapai [tujuan konten]. Jelaskan kelebihan masing-masing dan pilih ide yang layak dicoba dulu."],
+  ["Cek potensi tayangan","Cek potensi tayangan untuk [ide konten] dengan durasi [durasi] dan rencana unggah [tanggal dan jam WIB]. Gunakan histori akun saya sebagai pembanding."],
+  ["Simpan atau jadwalkan Post","Siapkan Post berjudul [judul] dengan isi [konsep atau naskah]. Simpan sebagai [Draft atau Terjadwal]. Jika terjadwal, gunakan [tanggal dan jam WIB]. Tampilkan usulannya untuk saya konfirmasi."],
+];
+
+function positionQuickPrompts(event) {
+  const { popoverTargetElement: menu } = event.currentTarget;
+  const { left, top } = event.currentTarget.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - 296))}px`;
+  menu.style.bottom = `${window.innerHeight - top + 8}px`;
+  menu.style.maxHeight = `${Math.min(320, Math.max(0, top - 16))}px`;
+}
+
+function QuickPrompt({ draft, disabled, onSelect }) {
+  const id = useId();
+  const prefix = draft.trim() ? `${draft}\n\n` : "";
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        onClick={positionQuickPrompts}
+        disabled={disabled}
+        className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-muted hover:bg-accent hover:text-primary disabled:cursor-default disabled:opacity-50"
+      >
+        <Icon className="size-4">
+          <path d="M12 7v6m-3-3h6m6 5a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </Icon>
+        Quick Prompt
+      </button>
+      <div
+        id={id}
+        popover="auto"
+        role="group"
+        aria-label="Daftar Quick Prompt"
+        className="fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-card border border-border bg-surface p-1.5 text-foreground shadow-lg"
+      >
+        {quickPrompts.map(([title, prompt]) => (
+          <button
+            key={title}
+            type="button"
+            disabled={disabled || prefix.length + prompt.length > MAX_DRAFT_LENGTH}
+            onClick={(event) => {
+              event.currentTarget.closest("[popover]").hidePopover();
+              onSelect(prefix + prompt);
+            }}
+            className="block w-full cursor-pointer rounded-control px-3 py-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent disabled:cursor-default disabled:opacity-50"
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export default function AiStudio() {
   const params = useSearchParams();
@@ -895,16 +958,20 @@ export default function AiStudio() {
                 event.preventDefault();
                 if (draft.trim() && !busy && !unavailable) event.currentTarget.form?.requestSubmit();
               }}
-              maxLength={10000}
+              maxLength={MAX_DRAFT_LENGTH}
               onChange={(event) => setDraft(event.target.value)}
               rows={1}
               className="max-h-36 min-h-6 w-full resize-none [field-sizing:content] bg-transparent px-1 text-sm leading-6 outline-none disabled:opacity-50"
             />
             <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 px-1 text-[11px] font-medium text-muted">
-                <NobNobMark className="size-4" />
-                NobNob AI
-              </span>
+              <QuickPrompt
+                draft={draft}
+                disabled={busy || unavailable}
+                onSelect={(value) => {
+                  setDraft(value);
+                  composer.current?.focus();
+                }}
+              />
               <button
                 key={canStopReply ? "stop" : "send"}
                 type={canStopReply ? "button" : "submit"}
