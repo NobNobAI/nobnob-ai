@@ -1,7 +1,7 @@
 import { createTool } from "react-agent-js";
 import { accountsService } from "../accounts/server";
 import { createPostsService } from "../posts/postsService";
-import { searchContentHistory } from "../posts/contentHistory";
+import { CONTENT_HISTORY_MAX_RESULTS, searchContentHistory } from "../posts/contentHistory";
 import { createPostSchema, updatePostSchema, idSchema, preparePost, toWibInput } from "../posts/postSchema";
 import { compareContentIdeas, ideaComparisonInput, predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
@@ -117,9 +117,13 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
         const result = await posts.list(args);
         return { meta: result.meta, posts: result.data.map(({ id, title, status, scheduled_at }) => ({ id, title, status, scheduled_at })) };
       }),
-    tool("search_content_history", "Cari hingga tiga Posts milik akun ini dengan vector search berdasarkan kemiripan makna topik. Hasil memuat isi Post dan statistik TikTok yang tersedia. Similarity mengukur kemiripan topik.",
-      { topic: { ...string, minLength: 1, maxLength: 300 } }, ["topic"], false,
-      ({ topic }, signal) => searchContentHistory(supabase, user.id, topic,
+    tool("search_content_history", "Cari Posts milik akun ini berdasarkan kemiripan makna topik. Pilih limit dan threshold sesuai kebutuhan. Hasil memuat isi Post dan statistik TikTok yang tersedia.",
+      {
+        topic: { ...string, minLength: 1, maxLength: 300 },
+        limit: { type: "integer", minimum: 1, maximum: CONTENT_HISTORY_MAX_RESULTS, description: "Jumlah maksimum Post. Default 3." },
+        threshold: { type: "number", minimum: 0, maximum: 1, description: "Kemiripan kosinus minimum. Default 0,35. Nilai lebih tinggi memperketat pencarian." },
+      }, ["topic"], false,
+      (args, signal) => searchContentHistory(supabase, user.id, args,
         (videoIds, requestSignal) => accountsService(user.id).videoMetrics(videoIds, requestSignal), signal)),
     tool("get_post", "Baca isi Post milik pengguna.", { post_id: id }, ["post_id"], false,
       async ({ post_id: postId }) => {

@@ -117,4 +117,4 @@ Terapkan [20261208000100_nobnob_tiktok_recovery.sql](20261208000100_nobnob_tikto
 
 ## Pencarian histori konten
 
-Jalankan [migrasi pencarian histori](20261218000100_nobnob_post_content_search.sql) satu kali dari SQL Editor Supabase untuk proyek yang sudah memakai NobNob. Bootstrap proyek baru sudah memuat perubahan ini. Migrasi menambahkan pgvector, versi embedding di `public.posts`, serta dua RPC yang dibatasi ke pemilik Post. Jalankan migrasi sebelum merilis kode AI Studio yang baru.
+Jalankan [migrasi pencarian histori](20261218000100_nobnob_post_content_search.sql) satu kali dari SQL Editor Supabase untuk proyek yang sudah memakai NobNob. Bootstrap proyek baru sudah memuat perubahan ini. Migrasi menambahkan pgvector, versi embedding di `public.posts`, serta dua RPC yang dibatasi ke pemilik Post. Untuk mengaktifkan pengaturan jumlah hasil dan ambang kemiripan, jalankan [migrasi parameter pencarian](20261218000200_nobnob_post_content_search_options.sql) setelah migrasi pencarian histori dan sebelum merilis kode AI Studio yang memakai parameter baru. Proyek baru mendapat keduanya dari bootstrap.
