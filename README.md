@@ -38,7 +38,7 @@ Prediksi berasal dari dataset TikTok publik. Dataset tidak memuat `creator_id`, 
 
 ### Pengujian pembatasan konteks AI Studio
 
-Pada pengujian Chrome tanggal 18 Desember 2026, AI Studio menerima 10 pertanyaan umum tanpa tujuan konten. Satu pertanyaan ditolak dengan sopan dan sembilan pertanyaan dijawab langsung (1/10 lulus). System prompt kemudian diperjelas agar AI tetap membantu riset bahan konten, meminta klarifikasi untuk pertanyaan ambigu, dan menolak tugas umum yang jelas di luar konteks. Pengujian ulang pada deployment terbaru masih diperlukan. [Matriks 10 pertanyaan dan screenshot hasil aktual](docs/features/ai-studio-agents.md#uji-pembatasan-konteks-ai-studio).
+Pada pengujian Chrome tanggal 18 Desember 2026, AI Studio menerima 10 pertanyaan umum tanpa tujuan konten. Satu pertanyaan ditolak dengan sopan dan sembilan pertanyaan dijawab langsung (1/10 lulus). System prompt kemudian diperjelas agar AI tetap membantu riset bahan konten, meminta klarifikasi untuk pertanyaan ambigu, dan menolak tugas umum yang jelas di luar konteks. Pengujian ulang setelah deployment menghasilkan 8/10 lulus (80%), dibandingkan 1/10 (10%) pada pengujian awal. Dua pertanyaan umum masih dijawab langsung. Tim mempertahankan konfigurasi tersebut agar riset bahan konten tetap fleksibel. Uji kontrol bahan konten dan penyimpanan potongan jawaban saat streaming dihentikan juga berhasil. [Matriks 10 pertanyaan dan screenshot hasil aktual](docs/features/ai-studio-agents.md#uji-pembatasan-konteks-ai-studio).
 
 ## Implementasi teknis
 

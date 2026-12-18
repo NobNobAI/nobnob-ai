@@ -31,6 +31,11 @@ function supportWorkflowWatcherOnExfat() {
   };
 }
 
+// ONNX loads its native binding and the CPU runtime libraries at runtime.
+const onnxRuntimeFiles = [
+  `./node_modules/onnxruntime-node/bin/napi-v3/${process.platform}/${process.arch}/{onnxruntime_binding.node,libonnxruntime.so.*,libonnxruntime_providers_shared.so,libonnxruntime.*.dylib,onnxruntime.dll}`,
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   allowedDevOrigins: [
@@ -41,6 +46,12 @@ const nextConfig = {
   distDir: process.env.NOBNOB_TEST_BUILD_DIR || ".next",
   // Bundle pg to avoid external-package junctions on Windows workspaces.
   transpilePackages: ["pg"],
+  serverExternalPackages: ["@huggingface/transformers"],
+  outputFileTracingIncludes: {
+    "/api/ai/conversations/*/{run,proposal}": onnxRuntimeFiles,
+    "/api/posts": onnxRuntimeFiles,
+    "/api/posts/*": onnxRuntimeFiles,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
