@@ -114,3 +114,7 @@ Setelah Vault dan role AI Studio tersedia, jalankan 20261203000100_nobnob_ai_set
 ## Pemulihan koneksi TikTok
 
 Terapkan [20261208000100_nobnob_tiktok_recovery.sql](20261208000100_nobnob_tiktok_recovery.sql) setelah migrasi Accounts TikTok dan sebelum merilis kode pemulihan. Migrasi melepas ID dari catatan lama yang sudah Terputus tanpa token. Uji lokal memakai `node --test tests/accounts.test.mjs`. Verifikasi OAuth dan token melalui sandbox sebelum produksi.
+
+## Pencarian histori konten
+
+Jalankan [migrasi pencarian histori](20261218000100_nobnob_post_content_search.sql) satu kali dari SQL Editor Supabase untuk proyek yang sudah memakai NobNob. Bootstrap proyek baru sudah memuat perubahan ini. Migrasi menambahkan pgvector, versi embedding di `public.posts`, serta dua RPC yang dibatasi ke pemilik Post. Jalankan migrasi sebelum merilis kode AI Studio yang baru.

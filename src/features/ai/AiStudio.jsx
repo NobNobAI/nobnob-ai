@@ -57,6 +57,7 @@ const toolStatus = {
   compare_content_ideas: "Membandingkan ide konten…",
   predict_content_performance: "Menguji prediksi performa…",
   search_posts: "Mencari postingan yang cocok…",
+  search_content_history: "Mencari topik di histori konten…",
   get_post: "Membaca detail postingan…",
   get_content_schedule: "Mengecek kalender konten…",
   get_content_performance: "Mengambil statistik video…",

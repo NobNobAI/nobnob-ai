@@ -109,7 +109,10 @@ export function createAgentRepository(userId, conversationId, messageId, databas
     }
     await db.query("update public.ai_messages set post_proposal=null where user_id=$1 and conversation_id=$2 and id=$3",
       [userId, conversationId, proposalId]);
-    return { content, posts_changed: Boolean(postId) };
+    return {
+      content, posts_changed: Boolean(postId),
+      ...(postId && proposal.tool !== "delete_post" && { indexing_post_id: postId }),
+    };
   }
   async function finish(db, lease, content, proposal, changed, commentary = []) {
     const updated = await db.query(
@@ -282,7 +285,8 @@ export function createAgentRepository(userId, conversationId, messageId, databas
         );
         const result = active.rowCount ? await decide(db, proposal, proposalId, approved) :
           { content: "Usulan sudah berubah. Minta usulan baru sebelum melanjutkan.", posts_changed: false };
-        return finish(db, lease, result.content, null, result.posts_changed);
+        const finished = await finish(db, lease, result.content, null, result.posts_changed);
+        return { ...finished, ...(result.indexing_post_id && { indexing_post_id: result.indexing_post_id }) };
       });
     },
     fail(lease, content = null, stopped = false) {
