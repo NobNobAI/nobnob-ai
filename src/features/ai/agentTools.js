@@ -1,6 +1,7 @@
 import { createTool } from "react-agent-js";
 import { accountsService } from "../accounts/server";
 import { createPostsService } from "../posts/postsService";
+import { searchContentHistory } from "../posts/contentHistory";
 import { createPostSchema, updatePostSchema, idSchema, preparePost, toWibInput } from "../posts/postSchema";
 import { compareContentIdeas, ideaComparisonInput, predict, PREDICTION_COMPARISON_COUNT } from "./agentPrediction";
 import { getTrendingTopics, searchTrends } from "./trends";
@@ -116,6 +117,10 @@ export function buildAgentTools({ user, supabase }, onTool = () => {}) {
         const result = await posts.list(args);
         return { meta: result.meta, posts: result.data.map(({ id, title, status, scheduled_at }) => ({ id, title, status, scheduled_at })) };
       }),
+    tool("search_content_history", "Cari hingga tiga Posts milik akun ini dengan vector search berdasarkan kemiripan makna topik. Hasil memuat isi Post dan statistik TikTok yang tersedia. Similarity mengukur kemiripan topik.",
+      { topic: { ...string, minLength: 1, maxLength: 300 } }, ["topic"], false,
+      ({ topic }, signal) => searchContentHistory(supabase, user.id, topic,
+        (videoIds, requestSignal) => accountsService(user.id).videoMetrics(videoIds, requestSignal), signal)),
     tool("get_post", "Baca isi Post milik pengguna.", { post_id: id }, ["post_id"], false,
       async ({ post_id: postId }) => {
         const { prediction, ...post } = await posts.get(postId);

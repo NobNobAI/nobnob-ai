@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/requireUser";
 import { success, failure, readJson, verifyOrigin } from "@/lib/api/errors";
 import { startRemindersAfterResponse } from "@/features/reminders/start";
 import { createPostsService } from "@/features/posts/postsService";
+import { indexContentAfterResponse } from "@/features/posts/indexContentAfterResponse";
 
 export async function GET(request) {
   await connection();
@@ -21,6 +22,7 @@ export async function POST(request) {
     verifyOrigin(request);
     const { supabase, user } = await requireUser();
     const post = await createPostsService(supabase, user.id).create(await readJson(request));
+    indexContentAfterResponse(supabase, post.id);
     if (post.status === "scheduled") startRemindersAfterResponse(user.id);
     return success(post, {}, 201);
   } catch (error) {

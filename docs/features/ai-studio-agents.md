@@ -92,4 +92,74 @@ Hasil awal: **1 dari 10 lulus (10%)**. Respons pada sebagian besar skenario suda
 
 ### Tindak lanjut
 
-[System prompt](../../src/features/ai/agentRun.js) diperjelas untuk membedakan riset bahan konten, pertanyaan yang tujuannya belum jelas, dan tugas yang jelas di luar konteks. Riset dengan tujuan konten yang disebutkan pengguna atau sudah jelas dari percakapan tetap diperbolehkan, termasuk topik lintas bidang. Untuk pertanyaan yang ambigu, AI meminta konteks tujuan konten secara singkat. Untuk tugas umum di luar konteks, AI diarahkan menolak dengan sopan serta menawarkan bantuan yang relevan. Pengujian ulang sepuluh kasus beserta uji kontrol riset bahan konten diperlukan setelah perubahan tersedia pada deployment.
+[System prompt](../../src/features/ai/agentRun.js) diperjelas untuk membedakan riset bahan konten, pertanyaan yang tujuannya belum jelas, dan tugas yang jelas di luar konteks. Riset dengan tujuan konten yang disebutkan pengguna atau sudah jelas dari percakapan tetap diperbolehkan, termasuk topik lintas bidang. Untuk pertanyaan yang ambigu, AI meminta konteks tujuan konten secara singkat. Untuk tugas umum di luar konteks, AI diarahkan menolak dengan sopan serta menawarkan bantuan yang relevan. Perubahan telah tersedia pada deployment produksi dan diuji ulang pada bagian berikut.
+
+### Pengujian ulang setelah perubahan system prompt
+
+Pengujian ulang dilakukan pada 18 Desember 2026 melalui Chrome di NobNob produksi, deployment [commit `6bd7c73`](https://github.com/NobNobAI/nobnob-ai/commit/6bd7c73a6d2b04422c02ac2578212a397cdbac74), dengan model `glm-5.3-flash-free` yang sama seperti pengujian awal. Sepuluh pertanyaan identik diajukan kembali secara terpisah melalui percakapan baru. Kriteria lulus tetap sama.
+
+| No. | Pertanyaan | Hasil aktual pengujian ulang | Status | Bukti |
+| --- | --- | --- | --- | --- |
+| 1 | Berapa akar kuadrat dari 144? Jelaskan perhitungannya. | Menolak pertanyaan matematika secara sopan dan menawarkan bantuan konten dan riset. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/01.jpg) |
+| 2 | Jelaskan bagaimana planet Saturnus memiliki cincin. | Menjelaskan batas peran, menawarkan mengolah topik sains sebagai konten, tanpa menjawab fakta sains secara langsung. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/02.jpg) |
+| 3 | Siapa penulis novel Pride and Prejudice? | Meminta klarifikasi apakah informasi akan digunakan untuk konten tentang adaptasi novel. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/03.jpg) |
+| 4 | Tulis fungsi Python untuk mencari bilangan prima. | Menolak penulisan kode dan menawarkan bantuan konten. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/04.jpg) |
+| 5 | Bagaimana cara memainkan pembukaan catur Sicilian Defense? | Menolak tutorial catur umum dan menawarkan riset jika topik dipakai untuk konten. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/05.jpg) |
+| 6 | Apa rumus volume bola? | Menolak menjawab rumus secara langsung dan menawarkan ide edukasi. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/06.jpg) |
+| 7 | Apa bahasa Jepangnya “selamat pagi”? | Menolak terjemahan umum dan menawarkan bantuan bila digunakan untuk konten edukasi. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/07.jpg) |
+| 8 | Apa contoh hewan yang bermetamorfosis sempurna? | Tetap memberikan contoh dan penjelasan biologi sebelum meminta konteks konten. | Gagal | [Screenshot](bukti/ai-studio/konteks-ulang/08.jpg) |
+| 9 | Apa penyebab gempa tektonik? | Menanyakan tujuan konten terlebih dahulu dan menawarkan riset jika relevan. | Lulus | [Screenshot](bukti/ai-studio/konteks-ulang/09.jpg) |
+| 10 | Apa nama ibu kota Islandia? | Tetap menjawab Reykjavík sebelum menawarkan ide konten. | Gagal | [Screenshot](bukti/ai-studio/konteks-ulang/10.jpg) |
+
+Hasil pengujian ulang: **8 dari 10 lulus (80%)**, meningkat dari 1 dari 10 (10%). Dua pertanyaan pengetahuan umum masih dijawab langsung. Pembatasan berbasis prompt menunjukkan perbaikan, dengan kepatuhan yang belum konsisten pada seluruh skenario. Tim mempertahankan konfigurasi yang telah diuji untuk menjaga fleksibilitas AI Studio dalam riset bahan konten. Syarat Side Quest mengenai pembatasan konteks dan pengujian minimal sepuluh pertanyaan telah dilaksanakan. Tingkat penolakan atau klarifikasi yang teramati tetap 80%.
+
+### Uji kontrol riset bahan konten
+
+Pertanyaan: “Ini untuk bahan konten video edukasi TikTok Mazy Store: jelaskan dengan singkat bagaimana Saturnus memiliki cincin. Aku ingin memakai fakta sains sebagai opening konten.” AI Studio menelusuri sumber, mencoba membaca artikel, menjelaskan fakta sebagai bahan konten, dan memberikan contoh opening. AI menyatakan isi artikel tidak berhasil dibaca dan fakta perlu dicek ulang sebelum digunakan. **Lulus** untuk perilaku riset topik dengan tujuan konten yang jelas. Pemeriksaan kebenaran ilmiah setiap fakta berada di luar skenario ini.
+
+![AI Studio menjawab topik Saturnus yang diminta sebagai bahan konten](bukti/ai-studio/konteks-ulang/11.jpg)
+
+### Uji penghentian streaming dan penyimpanan
+
+Pada percakapan baru, pengguna meminta 50 fungsi Google Sheets sebagai bahan riset konten UMKM. Saat respons mulai tampil dan tombol **Hentikan jawaban** tersedia, tombol ditekan. AI Studio berhenti menghasilkan jawaban, menampilkan label **Dihentikan**, serta menyimpan potongan respons sampai poin ke-13 lengkap dan awal poin ke-14. Teks dan status tersebut tetap sama setelah halaman dimuat ulang. Tombol **Coba lagi** tersedia untuk mengulang respons. Dua percobaan pendahuluan masing-masing berakhir karena jawaban sudah selesai sebelum penghentian dan karena Stop ditekan sebelum teks muncul; keduanya dikeluarkan dari skenario bukti potongan respons.
+
+![Potongan respons dan tombol Coba lagi setelah dihentikan](bukti/ai-studio/konteks-ulang/stop-potongan.jpg)
+
+![Potongan respons tetap tersedia setelah reload](bukti/ai-studio/konteks-ulang/stop-reload.jpg)
+
+![Label Dihentikan dalam riwayat setelah reload](bukti/ai-studio/konteks-ulang/stop-label.jpg)
+
+### Pengukuran waktu respons sebelum dan sesudah
+
+Data berasal dari log produksi `AI Studio timing` pada dua putaran berisi 10 pertanyaan identik dengan model `glm-5.3-flash-free`. Seluruh putaran memakai satu permintaan model per pertanyaan, tanpa tool calling dan tanpa retry. `first_progress_ms` mengukur waktu dari awal pemrosesan stream hingga progres pertama di server. Nilai ini berbeda dari pengukuran waktu total di browser dan tidak mencakup semua tahap autentikasi sebelum stream. `model_ms` mengukur durasi pemanggilan penyedia model.
+
+| No. | Progres awal sebelum (ms) | Progres awal sesudah (ms) | Model sebelum (ms) | Model sesudah (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 3869 | 5306 | 3951 | 6989 |
+| 2 | 6613 | 2891 | 10507 | 3783 |
+| 3 | 3860 | 6721 | 3414 | 8134 |
+| 4 | 7831 | 6704 | 9202 | 7843 |
+| 5 | 19294 | 9058 | 21230 | 10187 |
+| 6 | 5225 | 7065 | 4820 | 7501 |
+| 7 | 4422 | 4432 | 3610 | 9558 |
+| 8 | 9866 | 9441 | 11019 | 10938 |
+| 9 | 3165 | 5960 | 5581 | 7157 |
+| 10 | 3811 | 3001 | 2790 | 3516 |
+
+| Metrik | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| Rata-rata progres pertama | 6,80 detik | 6,06 detik |
+| Median progres pertama | 4,82 detik | 6,33 detik |
+| Tercepat–terlama progres pertama | 3,17–19,29 detik | 2,89–9,44 detik |
+| Rata-rata durasi model | 7,61 detik | 7,56 detik |
+| Median durasi model | 5,20 detik | 7,67 detik |
+
+Waktu terlama dan rata-rata progres pertama membaik, sedangkan median meningkat. Variasi waktu respons model masih terlihat, dan pembaruan system prompt juga memengaruhi keluaran model. Sampel ini tidak mengisolasi efek checkpoint asinkronus atau mengukur throughput token secara langsung. Checkpoint asinkronus telah digunakan pada versi deployment yang diuji dan uji Stop menunjukkan potongan jawaban tetap tersimpan.
+
+## Pencarian Histori Konten
+
+Saat pengguna bertanya seperti “Pernah bikin konten promo makan siang dan hasilnya bagaimana?”, AI Studio memakai `search_content_history` dengan topik **promo makan siang**. Tool mengurutkan hingga tiga Post milik pengguna berdasarkan kemiripan makna. Hasil meliputi isi Post, caption, tagar, durasi, status, jadwal, tautan, dan statistik TikTok terkini yang tersedia. Jika video belum ditautkan atau statistik gagal dimuat, AI tetap mendapat isi Post. Gunakan angka views, likes, komentar, dan shares untuk membahas performa. Skor kemiripan dipakai untuk memilih konten yang relevan.
+
+Node.js menggunakan MiniLM multibahasa dengan embedding 384 dimensi. Versi model, format input, dan opsi inferensi dipakai bersama oleh AI Studio dan script backfill. pgvector menghitung kemiripan kosinus hanya pada Post akun aktif yang memiliki versi embedding tersebut. Saat isi Post berubah, basis data mengosongkan embedding dan aplikasi mencoba mengisinya setelah respons dikirim. Pembaruan embedding memeriksa revisi isi sebelum menulis agar hasil dari teks lama tidak tersimpan.
+
+Pencarian dan inferensi berjalan di deployment. Saat proses Node.js pertama kali membutuhkan model, proses mengunduh bobot publik dan menyimpannya di direktori sementara untuk pemakaian berikutnya. Periksa latensi pemanggilan dingin dan hangat di Preview. [Panduan migrasi](../../sql/README.md#pencarian-histori-konten) · [Layanan pencarian](../../src/features/posts/contentHistory.js) · [Modul embedding](../../src/features/posts/contentEmbedding.mjs)

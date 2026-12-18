@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/requireUser";
 import { ApiError, failure, readJson, verifyOrigin } from "@/lib/api/errors";
 import { createAgentRepository } from "@/features/ai/agentRepository";
 import { startRemindersAfterResponse } from "@/features/reminders/start";
+import { indexContentAfterResponse } from "@/features/posts/indexContentAfterResponse";
 import { runAgent } from "@/features/ai/agentRun";
 
 const agentErrors = {
@@ -135,7 +136,9 @@ export async function POST(request, { params }) {
             flushText: finishCheckpoint,
           });
           await finishCheckpoint();
-          send("done", result);
+          const { indexing_post_id: postId, ...response } = result;
+          if (postId) indexContentAfterResponse(context.supabase, postId);
+          send("done", response);
           if (turn.proposal) startRemindersAfterResponse(context.user.id);
         } catch (error) {
           await finishCheckpoint();
