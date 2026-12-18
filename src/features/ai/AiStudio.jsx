@@ -358,11 +358,19 @@ export default function AiStudio() {
     setStopping(true);
     setSendError("");
     try {
-      const { data } = await aiRequest(`/${execution.id}/run/stop`, {
+      const requestStop = () => aiRequest(`/${execution.id}/run/stop`, {
         method: "POST",
         body: { message_id: execution.messageId, attempt_id: execution.attemptId },
       });
+      let { data } = await requestStop();
       execution.controller.abort();
+      if (data.finalizing) {
+        for (const delay of [200, 400, 800, 1600, 2400]) {
+          await new Promise(resolve => setTimeout(resolve, delay));
+          try { ({ data } = await requestStop()); } catch { break; }
+          if (!data.finalizing) break;
+        }
+      }
       if (data.status === "stopped" || data.status === "not_running")
         setStoppedRun({ id: execution.id, messageId: execution.messageId });
       if (data.posts_changed) await invalidatePosts(client, user.id);
@@ -374,7 +382,7 @@ export default function AiStudio() {
     }
   }
   async function retryResponse(request) {
-    if (saving.current) return;
+    if (saving.current || stopping) return;
     saving.current = true;
     setSavingState(true);
     setSendError("");
@@ -407,7 +415,7 @@ export default function AiStudio() {
   }
   async function send(event) {
     event.preventDefault();
-    if (saving.current) return;
+    if (saving.current || stopping) return;
     setRunRetry(null);
     setProposalError(null);
     const parsed = sendMessageSchema.shape.content.safeParse(draft);
@@ -901,7 +909,7 @@ export default function AiStudio() {
                 type={canStopReply ? "button" : "submit"}
                 aria-label={canStopReply ? "Hentikan jawaban" : "Kirim pesan"}
                 onClick={canStopReply ? stopResponse : undefined}
-                disabled={canStopReply ? stopping : !draft.trim() || busy || unavailable}
+                disabled={stopping || (!canStopReply && (!draft.trim() || busy || unavailable))}
                 className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover disabled:cursor-default disabled:opacity-35"
               >
                 <Icon className="size-[18px]">

@@ -39,6 +39,30 @@ Posts menyimpan rencana konten dari ide awal sampai tertaut ke video TikTok. Cal
 
 Gunakan [skenario Capstone](../../README.md#skenario-verifikasi-capstone) untuk mencatat versi dan lingkungan uji. [Catatan sprint Calendar](https://github.com/NobNobAI/nobnob-ai/blob/46d9ac4bf36da1adc7a389bd624c5ebf7d31ae98/docs/features/s2-06-calendar.md#hasil-verifikasi) memuat pengujian lokal pada versi sprint.
 
+## Bukti uji integrasi prediksi
+
+Uji dilakukan melalui Chrome pada 17 Desember 2026. Pada lingkungan lokal, akun dan histori TikTok memakai fixture sintetis. Tombol **Hitung Prediksi** mengirim permintaan ke [route prediksi Next.js](../../src/app/api/predictions/route.js), lalu [logika perbandingan NobNob](../../src/features/ai/agentPrediction.js) menilai kelayakan histori dan memanggil FastAPI lokal dengan artefak regresi `20261205-1441`. Fixture menggantikan penyedia histori serta penyimpanan sementara skor pembanding. Respons route prediksi dan model dihitung oleh layanan lokal.
+
+| Skenario | Hasil aktual |
+| --- | --- |
+| Histori termuat lengkap dengan 9 video layak | Panel menampilkan **Video pembanding belum cukup** dan menjelaskan bahwa prediksi membutuhkan 10 video publik yang memenuhi syarat. Label performa tidak muncul. |
+| Histori termuat lengkap dengan 10 video layak | Panel menampilkan **Berpotensi Stabil** dan menjelaskan bahwa draf dibandingkan dengan 10 video terakhir akun yang memenuhi syarat. Log FastAPI mencatat 11 respons HTTP 200, yaitu 10 skor video pembanding dan 1 skor draf. |
+| Akun TikTok belum terhubung pada deployment | Panel mengarahkan pengguna ke menu **Accounts** sebelum menghitung prediksi. Kondisi ini merupakan verifikasi terpisah dari jumlah video pada akun terhubung. |
+
+Kedua kasus lokal memakai draf 30 detik dengan dua hashtag. Waktu unggah dipakai untuk memilih skenario fixture yang berbeda. Histori 9 atau 10 video pada akun TikTok terhubung belum diverifikasi di produksi. Hasil pembandingan ide dicatat di [bukti uji AI Studio](ai-studio-agents.md#bukti-uji-perbandingan-dua-ide).
+
+### Histori belum cukup — 9 video
+
+![Panel prediksi menunjukkan sembilan video layak dan meminta minimal sepuluh video](bukti/prediksi/histori-9-video-belum-cukup.jpg)
+
+### Histori cukup — 10 video
+
+![Panel prediksi menampilkan Berpotensi Stabil dengan sepuluh video pembanding](bukti/prediksi/histori-10-video-berpotensi-stabil.jpg)
+
+### TikTok belum terhubung pada deployment
+
+![Panel prediksi mengarahkan pengguna ke Accounts untuk menghubungkan TikTok](bukti/prediksi/tiktok-belum-terhubung-produksi.jpg)
+
 ## Catatan teknis Calendar pada sprint awal
 
 - **Helper zona waktu WIB (`Asia/Jakarta`, UTC+7):**

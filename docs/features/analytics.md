@@ -33,6 +33,51 @@ Endpoint memakai `source=live` secara default. Saat `source=simulation` diminta,
 
 Catat akun, periode, sumber data dan versi aplikasi pada bukti yang ditautkan ke [status akhir](capstone-status-akhir.md) dan [checklist teknis](capstone-checklist-teknis.md). [Riwayat kontrak dan payload sprint Analytics](https://github.com/NobNobAI/nobnob-ai/blob/46d9ac4bf36da1adc7a389bd624c5ebf7d31ae98/docs/features/s2-07-analytics.md).
 
+## Bukti uji Dashboard dan Analytics
+
+Uji lokal pada 17 Desember 2026 menggunakan kode fitur commit `002bb7e`. Kode terkait Dashboard dan Analytics sama dengan `main` (`2c6d556`) yang diperiksa saat uji. Statistik TikTok di tes berasal dari fixture yang mengikuti bentuk respons Display API.
+
+```sh
+node --test tests/dashboard.test.mjs tests/analytics-dashboard.test.mjs
+```
+
+**Hasil:** 16 lulus, 0 gagal. Dashboard mencakup sembilan tes dan Analytics mencakup tujuh tes. Perintah berlaku pada checkout tim yang memuat suite tes lokal.
+
+| Skenario | Hasil yang terverifikasi |
+| --- | --- |
+| Saring pemilik, status, dan tautan video | Layanan membatasi query pada pemilik sesi, status Sudah Upload, dan tautan TikTok. Fixture dua halaman memuat 501 Post tertaut dengan total 501 tayangan. |
+| Dasar pengelompokan periode | Timestamp publikasi asli dikonversi ke WIB. Video tanpa tanggal publikasi yang valid dikeluarkan dari agregasi periode. |
+| Nilai nol dan metrik kosong | Respons fixture dengan 200 tayangan dan 0 suka mempertahankan kedua angka. Komentar yang tidak tersedia tetap `null`. |
+| Gagal membaca halaman lanjutan | Layanan mengembalikan kegagalan 503 ketika halaman kedua gagal, sehingga total terpotong tidak ditampilkan sebagai total lengkap. |
+| Periode dan ringkasan bersama | Query key cocok untuk pemilik dan periode yang sama, serta berbeda saat pemilik atau periode berubah. Tes Dashboard juga memeriksa batas hari WIB dan agenda mendatang atau terlewat. |
+
+### Cakupan terhadap Project Plan
+
+Project Plan menetapkan Dashboard dan Analytics sebagai fitur wajib dengan indikator video tertaut, total terkini, serta perubahan berdasarkan snapshot. Implementasi yang diuji memenuhi bagian ringkasan, agenda, dan metrik terkini dari video tertaut. Grafik mengelompokkan **nilai terkini berdasarkan tanggal publikasi video**. [Route Analytics](../../src/app/api/analytics/route.js) mengambil metrik melalui layanan Accounts dan [agregasi](../../src/utils/analytics/aggregation.js) mengolahnya untuk periode terpilih.
+
+Cakupan akhir yang digunakan tim adalah **metrik terkini video tertaut**. Laporan dibentuk saat diminta dengan data TikTok Display API, dan backend dapat menggunakan cache sementara yang masih segar. NobNob tidak menyimpan rangkaian snapshot statistik untuk menghitung selisih antar-pengambilan. Perbedaan ini dicatat terhadap Project Plan internal. Bagi mitra, hasil yang terlihat adalah jumlah tayangan, suka, komentar, dan bagikan terkini dari video tertaut. Komunikasi sebelumnya kepada PIC tidak membahas mekanisme pengambilan data. Statistik pada uji lokal di atas berasal dari fixture.
+
+## Bukti uji Analytics pada deployment
+
+Pada 17 Desember 2026, pengujian melalui Chrome di `nobnob.vercel.app` memakai video publik yang sebelumnya ditautkan ke Post **Uji Capstone — Penautan TikTok Produksi**. Tanggal publikasi aktual video adalah **27 Desember 2025 pukul 22.38 WIB**. [Bukti penautan pada deployment](accounts-tiktok-history.md#bukti-uji-tandai-sudah-upload-pada-deployment).
+
+1. Buka Analytics dan pilih **Rentang Khusus**.
+2. Isi **Dari** dan **Sampai** dengan **27 Desember 2025**, lalu pilih **Terapkan**.
+3. Ringkasan menampilkan statistik lengkap untuk **1 video tertaut**. Peringkat Konten menampilkan tepat satu baris dengan judul Post uji dan tanggal publikasi yang sama dengan detail Post.
+
+| Metrik | Nilai saat pengujian |
+| --- | ---: |
+| Views | 413 |
+| Likes | 9 |
+| Comments | 0 |
+| Shares | 1 |
+
+Nilai **0 komentar** tampil sebagai angka yang tersedia. Grafik menampilkan **413 tayangan dari satu video** pada tanggal publikasi tersebut. Angka mencerminkan metrik yang tersedia saat uji, sesuai cakupan statistik terkini video tertaut.
+
+![Analytics menampilkan Rentang Khusus 27 Desember 2025 serta 413 views, 9 likes, 0 comments, dan 1 share](bukti/analytics/metrik-rentang-27-desember-2025.jpg)
+
+![Peringkat Konten menampilkan Post uji tertaut dengan metrik 413 views, 9 likes, 0 comments, dan 1 share](bukti/analytics/peringkat-post-uji-27-desember-2025.jpg)
+
 ## Referensi kontrak awal Analytics
 
 Bagian di bawah mempertahankan contoh respons, struktur agregasi, dan catatan sprint untuk penelusuran. Gunakan kontrak pada bagian Endpoint dan implementasi di atas ketika memeriksa aplikasi saat ini.

@@ -124,3 +124,60 @@ Halaman mengambil halaman berikutnya otomatis sampai selesai, mempertahankan has
 Tes PostgreSQL lokal menggunakan PGlite dan contract double Vault; AES-GCM menggunakan crypto asli Node. Ini memeriksa schema, izin, transaksi, state, lease, enkripsi dan perilaku layanan, tetapi tidak membuktikan pemasangan/enkripsi extension Vault di Supabase. Tes provider/handler memakai HTTP fixture terisolasi; tes browser memalsukan hanya endpoint Accounts di konteks tes dan tidak membuka bypass autentikasi produksi.
 
 Mada tetap perlu menerapkan SQL dan menguji sandbox nyata dengan akun uji pada HTTPS terdaftar: connect -> data video >20 bila tersedia -> histori -> refresh -> disconnect -> reconnect. Periksa state replay/sesi berbeda, dua pemilik, serta tidak ada token pada network UI/log. Konfigurasi di Developer Portal dan deployment tidak diubah otomatis.
+
+## Bukti uji Accounts dan penautan video
+
+Uji ini memakai checkout lokal NobNob, akun sintetis, dan respons TikTok fixture. Integrasi layanan memakai kode Accounts dan repository aktual dengan PGlite. Penyimpanan Vault di PGlite memakai *contract double* pengujian. Uji Chrome menjalankan UI dan penyimpanan Post lokal dengan respons TikTok yang dikendalikan oleh fixture. Tahap layanan dan tahap UI diverifikasi terpisah.
+
+| Skenario | Hasil aktual | Lokasi implementasi |
+| --- | --- | --- |
+| Callback koneksi pada layanan Accounts | Callback melalui provider fixture mengembalikan status `connected`. Repository menjalankan fungsi koneksi dari skema bootstrap. | [Layanan Accounts](../../src/features/accounts/accountsService.js) · [Repository](../../src/features/accounts/repository.js) |
+| Daftar dan pemilihan video pada layanan Accounts | Dua halaman diperoleh dari dua panggilan provider. Pemilihan video halaman kedua berhasil memulihkan URL kanonis serta tanggal terbit dari token pilihan. | [Layanan Accounts](../../src/features/accounts/accountsService.js) · [Validasi pilihan video](../../src/features/accounts/videoSelection.js) |
+| Daftar video dan histori di Chrome | Daftar awal berisi 20 video. Setelah simulasi kegagalan halaman kedua, **Lanjutkan Pengambilan** menampilkan 21 video unik. Pemeriksaan histori dapat beralih dari parsial ke selesai setelah dicoba ulang. | [UI Accounts](../../src/features/accounts/AccountsWorkspace.jsx) · [Histori](../../src/features/accounts/history.js) |
+| Buat Post dari video di Chrome | Pilihan yang kedaluwarsa dapat dimuat ulang dengan mempertahankan isian. Setelah simpan, video ditandai **Tertaut**. Tautan **Buka Post** membuka detail Post berstatus **Sudah Upload**. | [Dialog impor](../../src/features/accounts/ImportVideoDialog.jsx) · [Route impor](../../src/app/api/posts/import-tiktok/route.js) |
+| Tandai Sudah Upload di Chrome | Post Terjadwal membuka pemilih video. Setelah video dipilih, konfirmasi mengubah status menjadi **Sudah Upload** dan menyimpan URL video. Status dan tautan tetap terlihat setelah halaman dimuat ulang. Uji ini memakai respons penautan fixture dengan penyimpanan Post lokal. | [Dialog penautan](../../src/features/posts/LinkVideoForm.jsx) · [Route penautan](../../src/app/api/posts/%5Bid%5D/link-video/route.js) |
+
+Suite Chrome Accounts lokal mencatat **7 dari 7 skenario lulus**. Uji Chrome terfokus untuk daftar dan penautan mencatat **2 dari 2 skenario lulus**. Uji layanan terfokus berjalan terpisah dari suite tes Accounts lama. Suite lama terhenti saat menyiapkan PGlite karena ekstensi `supabase_vault` tidak tersedia. Uji layanan terfokus menyediakan *contract double* Vault sebelum menjalankan bootstrap.
+
+Koneksi OAuth dengan TikTok Sandbox eksternal dan akun TikTok Mbak Ana belum diuji pada rangkaian ini. Hasil di atas mendukung verifikasi teknis dengan fixture. Persetujuan PIC atas perubahan cakupan masih memerlukan catatan yang dapat ditautkan jika target awal mencakup penggunaan pada akun mitra.
+
+### Tangkapan layar Chrome
+
+Daftar menampilkan 21 video fixture setelah pengambilan halaman lanjutan.
+
+![Daftar Accounts menampilkan 21 video TikTok fixture](bukti/accounts/accounts-desktop.png)
+
+Video fixture dipilih pada dialog **Tandai Sudah Upload**.
+
+![Dialog pemilihan video TikTok pada Post Terjadwal](bukti/accounts/accounts-pilih-video.png)
+
+Setelah penyimpanan dan pemuatan ulang, detail Post menampilkan status **Sudah Upload** dan tautan video.
+
+![Detail Post berstatus Sudah Upload setelah penautan video fixture](bukti/accounts/accounts-post-sudah-upload.png)
+
+## Hasil uji OAuth TikTok pada deployment
+
+Pada 17 Desember 2026, OAuth TikTok diuji melalui Chrome di deployment NobNob menggunakan akun TikTok penguji. Alur **Hubungkan TikTok** kembali ke NobNob dan menawarkan pemulihan koneksi. Pengguna mengonfirmasi **Pindahkan Koneksi**.
+
+| Pemeriksaan | Hasil aktual |
+| --- | --- |
+| Callback dan pemulihan | Halaman Accounts menampilkan **Koneksi TikTok berhasil dipulihkan**. |
+| Status koneksi | Status berubah menjadi **Terhubung**. |
+| Pembacaan daftar video publik | **56 video dimuat** dan **Pengambilan daftar selesai** ditampilkan. |
+
+![Accounts NobNob menampilkan akun Mada Putra Wota IT terhubung dan 56 video publik selesai dimuat](bukti/accounts/oauth-tiktok-terhubung.jpg)
+
+Uji ini mencakup pemulihan koneksi dan pengambilan daftar video publik dari deployment. Penautan ke Post diperiksa pada [uji Chrome dengan fixture](#bukti-uji-accounts-dan-penautan-video). Penggunaan pada akun TikTok mitra masih perlu verifikasi tersendiri.
+
+## Bukti uji Tandai Sudah Upload pada deployment
+
+Pada 17 Desember 2026, pengujian melalui Chrome di `nobnob.vercel.app` memakai akun TikTok penguji yang telah terhubung melalui OAuth. Post khusus uji **Uji Capstone — Penautan TikTok Produksi** dibuat dengan status **Terjadwal** pada 30 Desember 2026 pukul 19.00 WIB.
+
+1. Buka detail Post uji dan pilih **Tandai Sudah Upload**.
+2. Dari daftar video publik yang belum tertaut, pilih **Cukup Tempel Teks Langsung Otomatis Pilih Menu** dan klik **Konfirmasi Sudah Upload**.
+3. NobNob menampilkan **Post berhasil ditandai Sudah Upload**. Detail Post menampilkan status **Sudah Upload**, tautan video TikTok yang dipilih, dan waktu publikasi aktual **27 Desember 2025 pukul 22.38 WIB**.
+4. Setelah halaman dimuat ulang, status, tautan, dan waktu publikasi tetap terlihat.
+
+![Post uji berhasil ditandai Sudah Upload, dengan tautan TikTok dan waktu publikasi aktual](bukti/accounts/tandai-sudah-upload-produksi.jpg)
+
+Pengujian menautkan video yang sudah publik ke Post uji pada akun NobNob. Alur pengujian memakai akun penguji. Penggunaan pada akun TikTok mitra tetap merupakan skenario terpisah.
