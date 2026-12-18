@@ -55,7 +55,7 @@ Metadata dibatasi pada id, title, status, scheduled_at, created_at, updated_at. 
 
 Dashboard menampilkan aktivitas 7 atau 30 hari. Pengelolaan konten tersedia melalui [Posts dan Calendar](posts-calendar.md). Gunakan [Analytics](analytics.md) untuk rentang tanggal khusus.
 
-Untuk demo, ganti filter agenda dan buka pratinjau Post di desktop dan HP. Untuk verifikasi lokal, jalankan tes Dashboard dan browser jika suite tes tersedia. [Panduan pengujian](../../README.md#pengujian-dan-kontribusi).
+Untuk demo, ganti filter agenda dan buka pratinjau Post di desktop dan HP. Untuk verifikasi lokal, jalankan tes Dashboard dan browser jika suite tes tersedia. [Panduan pengujian](../../README.md#pengujian-dan-kontribusi) · [Hasil uji dan cakupan terhadap Project Plan](analytics.md#bukti-uji-dashboard-dan-analytics).
 
 ## Integrasi Analytics
 

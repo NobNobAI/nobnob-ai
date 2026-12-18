@@ -13,7 +13,7 @@ export async function POST(request, { params }) {
       .strict().parse(await readJson(request));
     const repository = createAgentRepository(user.id, id, message_id);
     for (let attempt = 0; ; attempt++) {
-      const result = await repository.stop(attempt_id);
+      const result = await repository.stop(attempt_id, true);
       if (result.status !== "not_running" || attempt === 3) return success(result);
       await delay(150, undefined, { signal: request.signal });
     }

@@ -25,6 +25,28 @@ Workflow menyimpan ID Post dan versi jadwal. Pengiriman menggunakan kunci Postgr
 
 Pada deployment uji, ukur Workflow Events, Workflow Data Written, dan selisih waktu pemicu. Gunakan tarif [Vercel Workflows](https://vercel.com/docs/workflows/pricing) untuk proyeksi biaya produksi.
 
+## Bukti uji pengingat unggah
+
+Kedua tangkapan layar asli menunjukkan notifikasi Web Push NobNob yang diterima melalui **Chrome di ponsel** dari **`nobnob.vercel.app`**. Label umur notifikasi di Chrome bersifat relatif. Jam unggah, waktu pemicu absolut, dan selisih waktu pengiriman tidak tercatat pada tangkapan layar.
+
+| Skenario | Pemicu pada implementasi | Hasil yang tampak pada perangkat |
+| --- | --- | --- |
+| Pengingat awal | Mulai 10 menit sebelum jadwal unggah aktif. Jika Post baru dijadwalkan dalam jendela tersebut, pengingat dapat diproses langsung. | Notifikasi dengan judul terpotong **“Sebentar la...”** terlihat di Chrome. Judul lengkap **“Sebentar lagi waktunya unggah”** dapat dicocokkan dengan [kode pengiriman](../../src/features/reminders/send.js). |
+| Pengingat saat jadwal | Saat waktu unggah tiba pada versi jadwal yang masih berlaku. | Notifikasi **“Waktunya unggah”** terlihat di Chrome dan meminta pengguna membuka NobNob untuk melihat Post yang dijadwalkan. |
+
+### Pengingat awal
+
+![Chrome di ponsel menampilkan notifikasi awal NobNob dengan judul Sebentar la...](bukti/pengingat/pengingat-sebelum-jadwal.jpg)
+
+### Pengingat saat jadwal
+
+![Chrome di ponsel menampilkan notifikasi NobNob Waktunya unggah dari nobnob.vercel.app](bukti/pengingat/pengingat-saat-jadwal.jpg)
+
+### Verifikasi pemicu di fixture lokal
+
+Empat skenario lulus pada PGlite dengan skema awal dari revisi `66a0891` dan migrasi pengingat dari checkout yang diuji. Penyiapan memakai salinan fixture sementara karena bootstrap terbaru sudah mencakup skema pengingat dan membutuhkan Vault. Tes menjalankan migrasi pada jadwal lama, memeriksa validasi endpoint, membuktikan pengingat awal dapat diklaim ketika waktu unggah tinggal lima menit, serta memeriksa pengingat saat jadwal, pencegahan klaim serentak, dan pembatalan jadwal lama. Uji fixture memeriksa kelayakan klaim pengiriman. Bukti penerimaan pada perangkat ditunjukkan oleh tangkapan layar di atas. [Migrasi dan aturan jendela waktu](../../sql/20261208000200_nobnob_upload_reminders.sql) · [Workflow pengingat](../../src/features/reminders/uploadReminder.js).
+
+
 ## Pengembangan di Windows
 
 Turbopack membuat junction untuk dependensi Workflow SDK saat build. Jika workspace berada di drive exFAT, gunakan checkout pada drive NTFS untuk menjalankan build dan pengujian browser. Verifikasi lokal di drive C berformat NTFS berhasil.
