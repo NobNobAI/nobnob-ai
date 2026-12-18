@@ -172,24 +172,29 @@ export function createAgentRepository(userId, conversationId, messageId, databas
         return Boolean(result.rowCount);
       });
     },
-    stop(lease) {
+    stop(lease, waitForFinalization = false) {
       return transaction(async db => {
         const result = await db.query(
           `update public.ai_messages
            set content=coalesce(nullif(response_state->>'partial_content',''),content),
-               response_state=jsonb_build_object('status','stopped','stopped_attempt',$4::text)
+               response_state=jsonb_build_object('status','stopped','stopped_attempt',$4::text,
+                 'finalizing',$5::boolean and response_state->>'status'='running')
            where user_id=$1 and conversation_id=$2 and request_key=$3 and response_state->>'lease'=$4
              and response_state->>'status' in ('running','failed')
-           returning content`, [...ids, lease],
+           returning content, response_state`, [...ids, lease, waitForFinalization],
         );
-        if (result.rowCount) return { status: "stopped", content: result.rows[0].content };
+        if (result.rowCount) {
+          const row = result.rows[0];
+          return { status: "stopped", content: row.content, ...(row.response_state.finalizing ? { finalizing: true } : {}) };
+        }
         const row = (await db.query(
           "select content,response_state from public.ai_messages where user_id=$1 and conversation_id=$2 and request_key=$3",
           ids,
         )).rows[0];
         if (row?.response_state?.status === "done")
           return { status: "done", content: row.content, posts_changed: row.response_state.posts_changed };
-        if (row?.response_state?.stopped_attempt === lease) return { status: "stopped", content: row.content };
+        if (row?.response_state?.stopped_attempt === lease)
+          return { status: "stopped", content: row.content, ...(row.response_state.finalizing ? { finalizing: true } : {}) };
         return { status: row?.response_state?.status === "running" ? "different_attempt" : "not_running" };
       });
     },
@@ -280,14 +285,18 @@ export function createAgentRepository(userId, conversationId, messageId, databas
         return finish(db, lease, result.content, null, result.posts_changed);
       });
     },
-    fail(lease) {
+    fail(lease, content = null, stopped = false) {
       return transaction(db => db.query(
         `update public.ai_messages
-         set content=coalesce(nullif(response_state->>'partial_content',''),content),
-             response_state=response_state || jsonb_build_object('status','failed')
-         where user_id=$1 and conversation_id=$2 and request_key=$3 and response_state->>'lease'=$4
-           and response_state->>'status'='running'`,
-        [...ids, lease],
+         set content=coalesce(nullif($5::text,''),nullif(response_state->>'partial_content',''),content),
+             response_state=case when $6::boolean or response_state->>'status'='stopped'
+               then jsonb_build_object('status','stopped','stopped_attempt',$4::text)
+               else (response_state - 'partial_content') || jsonb_build_object('status','failed') end
+         where user_id=$1 and conversation_id=$2 and request_key=$3 and (
+           (response_state->>'lease'=$4 and response_state->>'status'='running') or
+           (response_state->>'stopped_attempt'=$4 and response_state->>'status'='stopped' and response_state->>'finalizing'='true')
+         ) returning content, response_state->>'status' as status`,
+        [...ids, lease, content?.slice(0, 10000) ?? null, stopped],
       ));
     },
   };

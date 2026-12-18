@@ -4,6 +4,8 @@
 | --- | --- |
 | Bab 3 Project Brief · Status akhir dan perubahan | [Hasil kerja Capstone](capstone-status-akhir.md) |
 | Bab 4 Project Brief · Checklist teknis dan bukti | [Bukti teknis per learning path](capstone-checklist-teknis.md) |
+| Bukti teknis tambahan | [Mockup, kontrak lintas peran, dan deployment](capstone-bukti-teknis-tambahan.md) |
+| Hasil pengujian Capstone | [Bukti dan hasil aktual](capstone-pengujian.md) |
 | Menjalankan dan memakai NobNob | [README proyek](../../README.md#alur-penggunaan) |
 
 ## Implementasi per fitur

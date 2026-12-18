@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { after } from "next/server";
 import { requireUser } from "@/lib/auth/requireUser";
 import { ApiError, failure, readJson, verifyOrigin } from "@/lib/api/errors";
 import { createAgentRepository } from "@/features/ai/agentRepository";
@@ -28,6 +29,9 @@ export async function POST(request, { params }) {
     const requestId = crypto.randomUUID();
     const encoder = new TextEncoder();
     let closed = false;
+    let resolveFinalization;
+    const finalized = new Promise(resolve => { resolveFinalization = resolve; });
+    after(() => finalized);
     const stream = new ReadableStream({
       async start(controller) {
         function send(type, data) {
@@ -36,61 +40,62 @@ export async function POST(request, { params }) {
         const started = performance.now();
         const metrics = { first_progress_ms: null, model_ms: [], tools: [], retries: 0 };
         const progress = () => { metrics.first_progress_ms ??= Math.round(performance.now() - started); };
-        let pending = "";
         let visible = "";
         const commentary = [];
         let checkpointTimer;
-        let checkpoint = Promise.resolve();
+        let checkpoint;
+        let dirty = false;
+        let finishing = false;
 
-        async function saveVisibleText() {
-          const text = [...commentary, visible].filter(Boolean).join("\n\n");
-          if (!await repository.checkpoint(lease, text)) throw leaseError;
-          progress();
+        const snapshot = () => [...commentary, visible].filter(Boolean).join("\n\n");
+
+        function scheduleCheckpoint() {
+          if (finishing || signal.aborted) return;
+          dirty = true;
+          if (checkpointTimer || checkpoint) return;
+          checkpointTimer = setTimeout(() => {
+            checkpointTimer = undefined;
+            if (finishing || signal.aborted) return;
+            dirty = false;
+            checkpoint = repository.checkpoint(lease, snapshot()).then(saved => {
+              if (!saved && !finishing) run.abort(leaseError);
+            }).catch(error => {
+              if (!finishing) run.abort(error);
+            }).finally(() => {
+              checkpoint = undefined;
+              if (dirty) scheduleCheckpoint();
+            });
+          }, 1000);
         }
 
-        function flush() {
+        function finishCheckpoint() {
+          finishing = true;
           clearTimeout(checkpointTimer);
-          checkpointTimer = undefined;
-          const text = pending;
-          pending = "";
-          if (text) checkpoint = checkpoint.then(async () => {
-            if (signal.aborted) return;
-            visible += text;
-            await saveVisibleText();
-            send("delta", { text });
-          }).catch(error => run.abort(error));
           return checkpoint;
         }
 
         function queueText(text) {
-          pending += text;
-          checkpointTimer ??= setTimeout(flush, 200);
+          if (signal.aborted) return;
+          visible += text;
+          progress();
+          send("delta", { text });
+          scheduleCheckpoint();
         }
 
         function resetText() {
-          clearTimeout(checkpointTimer);
-          checkpointTimer = undefined;
-          pending = "";
-          checkpoint = checkpoint.then(async () => {
-            if (signal.aborted) return;
-            const hadDraft = Boolean(visible);
-            visible = "";
-            if (hadDraft && commentary.length) await saveVisibleText();
-            send("reset", {});
-          }).catch(error => run.abort(error));
+          if (signal.aborted) return;
+          visible = "";
+          send("reset", {});
+          scheduleCheckpoint();
         }
 
         function queueCommentary(text) {
-          clearTimeout(checkpointTimer);
-          checkpointTimer = undefined;
-          pending = "";
-          checkpoint = checkpoint.then(async () => {
-            if (signal.aborted) return;
-            visible = "";
-            commentary.push(text);
-            await saveVisibleText();
-            send("commentary", { text });
-          }).catch(error => run.abort(error));
+          if (signal.aborted) return;
+          visible = "";
+          commentary.push(text);
+          progress();
+          send("commentary", { text });
+          scheduleCheckpoint();
         }
 
         const heartbeat = setInterval(() => {
@@ -127,14 +132,18 @@ export async function POST(request, { params }) {
             },
             onModel: duration => metrics.model_ms.push(duration),
             onTool: (tool, duration) => metrics.tools.push({ tool, ms: duration }),
-            flushText: flush,
+            flushText: finishCheckpoint,
           });
-          await flush();
+          await finishCheckpoint();
           send("done", result);
           if (turn.proposal) startRemindersAfterResponse(context.user.id);
         } catch (error) {
-          await flush();
-          await repository.fail(lease).catch(() => {});
+          await finishCheckpoint();
+          const terminal = await repository.fail(lease, snapshot(), closed || request.signal.aborted).catch(() => null);
+          if (terminal?.rows[0]?.status === "stopped") {
+            send("done", { content: terminal.rows[0].content });
+            return;
+          }
           const publicError = [run.signal.reason, error, error?.cause].find(cause => cause instanceof ApiError);
           const problem = publicError ?? (Object.hasOwn(agentErrors, error?.code) ? agentErrors[error.code] : {
             code: "AI_RUN_FAILED", message: "AI belum dapat menjawab. Coba lagi.",
@@ -147,7 +156,7 @@ export async function POST(request, { params }) {
           run.abort();
           if (!turn.replay) console.info("AI Studio timing", metrics);
           clearTimeout(renewal);
-          if (!closed) controller.close();
+          try { if (!closed) controller.close(); } finally { resolveFinalization(); }
         }
       },
       cancel() {
