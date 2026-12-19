@@ -87,14 +87,16 @@ export function createAccountsService({ repository: repo, provider, config, cach
   }
   return {
     async metadata() { return safe(await current()); },
-    async connect(sessionId) {
+    async connect(sessionId, { switchAccount = false } = {}) {
       if (!sessionId) throw new ApiError(401, "UNAUTHENTICATED", "Silakan masuk kembali ke NobNob.");
-      const state = randomBytes(32).toString("base64url"), binding = randomBytes(32).toString("base64url");
+      const nonce = randomBytes(32).toString("base64url");
+      const state = switchAccount ? `switch.${nonce}` : nonce;
+      const binding = randomBytes(32).toString("base64url");
       await repo.begin_oauth(userId, randomUUID(), hashSecret(state), hashSecret(binding + ":" + sessionId));
-      return { url: provider.authorizationUrl(state), binding };
+      return { url: provider.authorizationUrl(state, { switchAccount }), binding };
     },
     async callback({ state, binding, code, denied, signal, sessionId }) {
-      if (!sessionId || !/^[A-Za-z0-9_-]{43}$/.test(state ?? "") || !/^[A-Za-z0-9_-]{43}$/.test(binding ?? "")) {
+      if (!sessionId || !/^(?:switch\.)?[A-Za-z0-9_-]{43}$/.test(state ?? "") || !/^[A-Za-z0-9_-]{43}$/.test(binding ?? "")) {
         throw new ApiError(409, "TIKTOK_STATE_INVALID", "Permintaan koneksi tidak berlaku.");
       }
       const requestId = await repo.consume_oauth(userId, hashSecret(state), hashSecret(binding + ":" + sessionId));
@@ -103,9 +105,13 @@ export function createAccountsService({ repository: repo, provider, config, cach
       const tokens = await provider.exchange(code, signal);
       const profile = await provider.profile(tokens.access_token, signal);
       if (profile.open_id !== tokens.open_id) throw reconnect();
+      const previousAccount = state.startsWith("switch.") ? await current() : null;
       const status = await repo.offer_connection(userId, requestId, tokens.open_id, profile.display_name ?? null,
         safeHttps(profile.avatar_url), tokens.expires_at, cipher.encrypt(tokens, userId, tokens.open_id), tokens.scopes);
-      if (status === "connected") clearCache();
+      if (status === "connected") {
+        clearCache();
+        if (previousAccount?.open_id === tokens.open_id) return "same_account";
+      }
       return status;
     },
     async recovery(binding, sessionId) {

@@ -48,7 +48,7 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
           denied: params.has("error"), signal: request.signal, sessionId: await sessionFor(context) });
         const pending = status === "recovery_pending";
         const result = new Response(null, { status: 303, headers: {
-          Location: new URL("/dashboard/accounts?connection=" + (pending ? "recovery_pending" : "connected"), config.origin).href,
+          Location: new URL("/dashboard/accounts?connection=" + status, config.origin).href,
           "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
         } });
         result.headers.append("Set-Cookie", pending ? cookie(readBinding(request), 300) : cookie("", 0));
@@ -74,13 +74,14 @@ export function createAccountsHandlers({ authenticate, serviceFor, configFor, se
           coverage: { ...coverage, prediction_ready: comparison.status === "ready" },
         }, { source: "tiktok_display_api", timezone: "Asia/Jakarta" });
       }
-      z.object({}).strict().parse(query);
       if (action === "connect") {
-        const result = await service.connect(await sessionFor(context));
+        const { mode } = z.object({ mode: z.literal("switch").optional() }).strict().parse(query);
+        const result = await service.connect(await sessionFor(context), { switchAccount: mode === "switch" });
         return new Response(null, { status: 303, headers: {
           Location: result.url, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Set-Cookie": cookie(result.binding, 600),
         } });
       }
+      z.object({}).strict().parse(query);
       if (action === "recovery") {
         const binding = readBinding(request);
         const sessionId = await sessionFor(context);
