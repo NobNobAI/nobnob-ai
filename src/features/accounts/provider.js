@@ -54,10 +54,11 @@ export function createTikTokProvider(config, fetchImpl = fetch) {
       refresh_expires_at: new Date(now + raw.refresh_expires_in * 1000).toISOString(), scopes: granted };
   }
   return {
-    authorizationUrl(state) {
+    authorizationUrl(state, { switchAccount = false } = {}) {
       const url = new URL("https://www.tiktok.com/v2/auth/authorize/");
       url.search = new URLSearchParams({ client_key: config.clientKey, response_type: "code",
         scope: REQUIRED_SCOPES.join(","), redirect_uri: config.redirectUri, state }).toString();
+      if (switchAccount) url.searchParams.set("disable_auto_auth", "1");
       return url.href;
     },
     async exchange(code, signal) {
