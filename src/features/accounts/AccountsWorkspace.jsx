@@ -29,6 +29,8 @@ const labels = {
 };
 const messages = {
   connected: "Akun TikTok berhasil dihubungkan.",
+  same_account:
+    "Akun TikTok yang sama masih terhubung. Untuk menggantinya, masuk dengan akun TikTok lain di browser ini, lalu pilih Ganti akun TikTok lagi.",
   cancelled: "Koneksi dibatalkan. Anda dapat menghubungkan akun lagi.",
   failed: "Akun belum berhasil dihubungkan. Silakan coba lagi.",
   unavailable: "Koneksi TikTok belum tersedia. Silakan coba lagi nanti.",
@@ -270,7 +272,7 @@ export default function AccountsWorkspace({ connectionResult }) {
               {connected ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <a
-                    href="/api/accounts/tiktok/connect"
+                    href="/api/accounts/tiktok/connect?mode=switch"
                     className="px-2 py-2 text-sm font-semibold text-primary hover:underline"
                   >
                     Ganti akun TikTok
