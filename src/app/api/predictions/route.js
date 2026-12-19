@@ -3,7 +3,6 @@ import { requireUser } from "@/lib/auth/requireUser";
 import { ApiError, failure, readJson, success, verifyOrigin } from "@/lib/api/errors";
 import { accountsService } from "@/features/accounts/server";
 import { predict } from "@/features/ai/agentPrediction";
-import { issuePredictionReceipt } from "@/features/posts/predictionReceipt";
 import { fromWibInput } from "@/features/posts/postSchema";
 
 const inputSchema = z.object({
@@ -32,7 +31,6 @@ async function calculate(input, userId, signal, onProgress) {
   return {
     label: result.label,
     comparison_video_count: result.comparison_video_count,
-    receipt: issuePredictionReceipt(userId, result),
   };
 }
 

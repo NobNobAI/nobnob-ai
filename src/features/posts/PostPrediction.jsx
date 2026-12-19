@@ -119,7 +119,7 @@ function PredictionPreview({ title, duration, busy }) {
   );
 }
 
-export default function PostPrediction({ inputs, disabled, onResult }) {
+export default function PostPrediction({ inputs, disabled }) {
   const [title, caption, hashtags, duration, schedule] = inputs;
   const inputKey = JSON.stringify([caption, hashtags, duration, schedule]);
   const request = useRef(null);
@@ -135,7 +135,6 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
   }, [inputKey]);
 
   async function calculate() {
-    onResult(null);
     let body;
     try {
       body = predictionInput(caption, hashtags, duration, schedule);
@@ -169,10 +168,7 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
           });
         return;
       }
-      if (!controller.signal.aborted) {
-        setRun({ inputKey, result: payload.data });
-        onResult({ inputKey, receipt: payload.data.receipt });
-      }
+      if (!controller.signal.aborted) setRun({ inputKey, result: payload.data });
     } catch (error) {
       if (controller.signal.aborted) {
         setRun(previous => previous?.controller === controller ? null : previous);
@@ -201,6 +197,7 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
     <section aria-label="Prediksi performa" className="overflow-hidden rounded-card border border-border bg-surface p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">Prediksi performa</h2>
+        <span className="rounded-full bg-sidebar px-2 py-1 text-[11px] font-medium text-primary">Simulasi</span>
       </div>
       {result ? (
         <div role="status" className="prediction-result grid min-h-40 place-content-center gap-2 rounded-control border border-border/70 bg-background/70 px-5 text-center">
@@ -227,6 +224,7 @@ export default function PostPrediction({ inputs, disabled, onResult }) {
         ))}
       </dl>
       <p className="mt-1 text-[11px] leading-relaxed text-muted">Caption boleh kosong. Hashtag dari caption dan kolom Hashtag dihitung bersama.</p>
+      <p className="mt-1 text-[11px] leading-relaxed text-muted">Hasil simulasi hanya tampil di formulir ini.</p>
       <div className="mt-2 min-h-4">
         {busy ? (
           <div className="rounded-control bg-sidebar/60 p-3 text-xs text-primary">
