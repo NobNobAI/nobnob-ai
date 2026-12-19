@@ -158,6 +158,8 @@ Waktu terlama dan rata-rata progres pertama membaik, sedangkan median meningkat.
 
 ## Pencarian Histori Konten
 
+[Bukti uji di deployment produksi](rag-pencarian-histori.md).
+
 Saat pengguna bertanya seperti “Pernah bikin konten promo makan siang dan hasilnya bagaimana?”, AI Studio memakai `search_content_history` dengan topik **promo makan siang**. Tool mengurutkan Post milik pengguna berdasarkan kemiripan makna. AI dapat mengatur `limit` antara 1–20 (default 3) dan `threshold` antara 0–1 (default 0,35). Ambang yang lebih tinggi membatasi hasil pada Post yang lebih mirip. Hasil meliputi isi Post, caption, tagar, durasi, status, jadwal, tautan, dan statistik TikTok terkini yang tersedia. Jika video belum ditautkan atau statistik gagal dimuat, AI tetap mendapat isi Post. Gunakan angka views, likes, komentar, dan shares untuk membahas performa. Skor kemiripan dipakai untuk memilih konten yang relevan.
 
 Node.js menggunakan MiniLM multibahasa dengan embedding 384 dimensi. Versi model, format input, dan opsi inferensi dipakai bersama oleh AI Studio dan script backfill. pgvector menghitung kemiripan kosinus hanya pada Post akun aktif yang memiliki versi embedding tersebut. Saat isi Post berubah, basis data mengosongkan embedding dan aplikasi mencoba mengisinya setelah respons dikirim. Pembaruan embedding memeriksa revisi isi sebelum menulis agar hasil dari teks lama tidak tersimpan.
