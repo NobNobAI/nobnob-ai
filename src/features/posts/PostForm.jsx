@@ -39,7 +39,6 @@ export function PostForm({
   const now = useCurrentMinute();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
-  const [prediction, setPrediction] = useState(null);
   const {
     register,
     control,
@@ -91,8 +90,6 @@ export function PostForm({
     }
     setSaving(true);
     try {
-      const inputKey = JSON.stringify([values.caption, values.hashtags, values.duration, values.schedule]);
-      const receipt = !post && prediction?.inputKey === inputKey ? prediction.receipt : null;
       const result = await mutation.mutateAsync({
         title: values.title,
         content: values.content,
@@ -106,7 +103,6 @@ export function PostForm({
               ? post?.scheduled_at || null
               : fromWibInput(values.schedule),
         status,
-        ...(receipt && { prediction_receipt: receipt }),
         ...(post && { updated_at: post.updated_at }),
       });
       allowNavigation();
@@ -235,7 +231,7 @@ export function PostForm({
       </Card>
       <div className="space-y-4">
         {!post && (
-          <PostPrediction inputs={predictionInputs} disabled={busy} onResult={setPrediction} />
+          <PostPrediction inputs={predictionInputs} disabled={busy} />
         )}
         <Card className="space-y-4">
           <h2 className="font-semibold">{post?.status === "uploaded" ? "Waktu upload" : "Rencana upload"}</h2>
