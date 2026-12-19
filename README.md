@@ -36,6 +36,24 @@ Isi endpoint, model, dan API key di **Settings → AI Studio**, lalu jalankan **
 
 Prediksi berasal dari dataset TikTok publik. Dataset tidak memuat `creator_id`, sehingga histori pada pelatihan memakai proksi nama sound. Dokumentasi model merinci pemrosesan data, split kronologis, perbandingan konfigurasi, metrik dan versi artefak, serta contoh pemakaian API. [Sumber dan preprocessing](https://github.com/NobNobAI/nobnob-prediction-api#data-prapemrosesan-dan-sumber) · [Evaluasi artefak](https://github.com/NobNobAI/nobnob-prediction-api#evaluasi-artefak-terkini) · [Serah terima hasil Data Science](https://github.com/NobNobAI/nobnob-prediction-api#cara-menggunakan-hasil-data-science).
 
+## Tautan Model ML
+
+NobNob memanggil layanan FastAPI di repositori Prediction API untuk menjalankan kedua model berikut. Tautan unduhan mengarah ke versi artefak yang sama dengan kode layanan pada commit tersebut.
+
+| Artefak | Digunakan untuk |
+| --- | --- |
+| [Unduh `model_prediksi_views.pkl`](https://raw.githubusercontent.com/NobNobAI/nobnob-prediction-api/4b633f0e3a6c99deaacc300428077cd3ee9c4bb3/model_prediksi_views.pkl) | Regresi tayangan untuk penilaian satu draf melalui `/predict-views-enriched`. |
+| [Unduh `model_potensi_views_tinggi.pkl`](https://raw.githubusercontent.com/NobNobAI/nobnob-prediction-api/4b633f0e3a6c99deaacc300428077cd3ee9c4bb3/model_potensi_views_tinggi.pkl) | Klasifikasi potensi tayangan untuk membandingkan ide melalui `/predict-high-views`. |
+
+Untuk memuat model secara lokal, gunakan **Python 3.13** dan dependensi dari [`requirements.txt`](https://github.com/NobNobAI/nobnob-prediction-api/blob/4b633f0e3a6c99deaacc300428077cd3ee9c4bb3/requirements.txt). Simpan kedua file `.pkl` di root checkout Prediction API, sejajar dengan `app.py`. Layanan memuat keduanya saat dijalankan. Untuk menguji pemuatan artefak secara langsung dari folder tersebut, jalankan:
+
+```bash
+python -m pip install -r requirements.txt
+python -c "import joblib; joblib.load('model_prediksi_views.pkl'); joblib.load('model_potensi_views_tinggi.pkl')"
+```
+
+Contoh input, pengolahan fitur, dan evaluasi model tersedia di [README Prediction API](https://github.com/NobNobAI/nobnob-prediction-api/blob/4b633f0e3a6c99deaacc300428077cd3ee9c4bb3/README.md#evaluasi-artefak-terkini).
+
 ### Pengujian pembatasan konteks AI Studio
 
 Pada pengujian Chrome tanggal 18 Desember 2026, AI Studio menerima 10 pertanyaan umum tanpa tujuan konten. Satu pertanyaan ditolak dengan sopan dan sembilan pertanyaan dijawab langsung (1/10 lulus). System prompt kemudian diperjelas agar AI tetap membantu riset bahan konten, meminta klarifikasi untuk pertanyaan ambigu, dan menolak tugas umum yang jelas di luar konteks. Pengujian ulang setelah deployment menghasilkan 8/10 lulus (80%), dibandingkan 1/10 (10%) pada pengujian awal. Dua pertanyaan umum masih dijawab langsung. Tim mempertahankan konfigurasi tersebut agar riset bahan konten tetap fleksibel. Uji kontrol bahan konten dan penyimpanan potongan jawaban saat streaming dihentikan juga berhasil. [Matriks 10 pertanyaan dan screenshot hasil aktual](docs/features/ai-studio-agents.md#uji-pembatasan-konteks-ai-studio).
@@ -76,7 +94,7 @@ Saat mencatat hasil, sertakan versi kode, lingkungan uji, dan keluaran yang terl
 - **TikTok:** Login Kit Web dan Display API. Accounts menelusuri video publik sebagai sumber histori prediksi. Dashboard dan Analytics meminta statistik video tertaut melalui API resmi saat data dimuat atau disegarkan.
 - **Prediksi:** FastAPI di repo terpisah. Backend NobNob membandingkan skor model untuk calon Post dengan median skor model dari video publik akun yang sama.
 
-## Menjalankan secara lokal
+## Setup Environment
 
 Siapkan Git, Node.js `>=20.9.0`, npm, serta proyek Supabase pengembangan. Untuk mode tunnel, pasang `cloudflared` dan pastikan tersedia di PATH.
 
@@ -86,38 +104,40 @@ cd nobnob-ai
 npm ci
 ```
 
-Salin `.env.example` ke `.env.local`. Di PowerShell gunakan `Copy-Item .env.example .env.local`. Di macOS atau Linux gunakan `cp .env.example .env.local`. Isi konfigurasi Supabase untuk mulai memakai aplikasi.
+Buat `.env.local` dari [`.env.example`](.env.example). Di PowerShell, jalankan `Copy-Item .env.example .env.local`. Di macOS atau Linux, jalankan `cp .env.example .env.local`. Isi konfigurasi dasar berikut:
 
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-```
+| Variabel | Nilai |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL dari Supabase. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key dari proyek Supabase yang sama. |
+
+### Supabase dan login Google
+
+1. Untuk proyek baru, jalankan [`sql/nobnob_bootstrap.sql`](sql/nobnob_bootstrap.sql) satu kali di Supabase SQL Editor sebagai pemilik proyek. Bootstrap sudah mencakup skema dan fungsi aplikasi, termasuk Accounts, AI Studio, pengingat unggah, dan pencarian histori.
+2. Untuk database yang sudah berisi skema NobNob, lanjutkan dari migrasi terakhir yang diterapkan sesuai [panduan SQL](sql/README.md).
+3. Aktifkan penyedia Google di Supabase Auth dan masukkan Client ID serta Client Secret Google. Gunakan callback Supabase yang ditampilkan pada pengaturan penyedia Google sebagai **Authorized redirect URI** di Google Cloud.
+4. Untuk pengembangan lokal, atur **Site URL** ke `http://localhost:3000` dan tambahkan `http://localhost:3000/auth/callback` ke **Redirect URLs** di Supabase. Untuk domain lain, gunakan origin dan callback yang sesuai.
+
+## Cara Menjalankan Aplikasi
 
 ```bash
 npm run dev:local
 ```
 
-Buka [localhost:3000](http://localhost:3000). Gunakan `npm run dev` jika perlu menjalankan Next.js dan Cloudflare Quick Tunnel sekaligus. URL HTTPS muncul pada log `[tunnel]` dan bisa berubah saat tunnel dimulai ulang. Gunakan origin yang terdaftar ketika menguji callback OAuth. `Ctrl+C` menghentikan proses pengembangan yang dijalankan perintah tersebut.
+Buka [localhost:3000](http://localhost:3000), masuk dengan Google, lalu isi profil usaha. Dashboard akan terbuka setelah onboarding selesai. Posts dan Calendar bisa dipakai dengan konfigurasi dasar.
 
-## Supabase dan login Google
+Untuk pengujian yang memerlukan HTTPS, jalankan `npm run dev` untuk menyalakan Next.js beserta Cloudflare Quick Tunnel. URL HTTPS tampil pada log `[tunnel]` dan dapat berubah ketika tunnel dijalankan ulang. Daftarkan origin yang dipakai pada pengaturan OAuth yang sesuai. Tekan `Ctrl+C` untuk menghentikan proses lokal.
 
-1. Untuk proyek kosong, jalankan [bootstrap NobNob](sql/nobnob_bootstrap.sql). Bootstrap mencakup skema publik sampai penyimpanan percakapan.
-2. Untuk proyek lama, ikuti [panduan SQL](sql/README.md) dan lanjutkan dari migrasi terakhir yang tercatat. Gunakan jalur migrasi sesuai skema yang sudah ada.
-3. Setelah bootstrap, terapkan migrasi lanjutan sesuai urutan berikut untuk mengaktifkan fitur yang dipakai.
+### Menjalankan Prediction API secara lokal
 
-   | Urutan | Migrasi |
-   | --- | --- |
-   | 1 | [Vault TikTok](sql/20261124000100_nobnob_tiktok_vault.sql) |
-   | 2 | [Accounts TikTok dan enkripsi token](sql/20261124000200_nobnob_tiktok_accounts.sql) |
-   | 3 | [Agent AI Studio](sql/20261125000100_nobnob_ai_agent.sql) |
-   | 4 | [Penghapusan sesi AI Studio](sql/20261125000200_nobnob_ai_conversation_delete.sql) |
-   | 5 | [Penyimpanan prediksi Post](sql/20261125000300_nobnob_post_prediction_insert.sql) |
-   | 6 | [Settings dan enkripsi API key AI](sql/20261203000100_nobnob_ai_settings.sql) |
-   | 7 | [Pemulihan koneksi TikTok](sql/20261208000100_nobnob_tiktok_recovery.sql) |
-   | 8 | [Pengingat unggah](sql/20261208000200_nobnob_upload_reminders.sql) |
+Langkah ini diperlukan jika ingin menjalankan layanan prediksi sendiri untuk pengujian lokal. Checkout [repo Prediction API](https://github.com/NobNobAI/nobnob-prediction-api) dan jalankan perintah berikut dari root repo tersebut. Siapkan Python 3.13 dan dependensi seperti pada [Tautan Model ML](#tautan-model-ml).
 
-4. Aktifkan Google di Supabase Auth. Atur Site URL dan allowlist redirect untuk origin yang dipakai. Callback aplikasi adalah `/auth/callback`. Jika masih ada hook pendaftaran whitelist dari versi lama, nonaktifkan hook tersebut.
-5. Masuk melalui `/login`, simpan profil di `/onboarding`, lalu buka `/dashboard`. Gunakan dua akun terpisah untuk memeriksa isolasi data.
+```powershell
+$env:AI_PREDICTION_API_KEY = "<key-lokal>"
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Gunakan nilai key yang sama pada `AI_PREDICTION_API_KEY` di `.env.local` aplikasi web. Isi `AI_PREDICTION_BASE_URL=http://127.0.0.1:8000`, lalu jalankan ulang web. Buka [endpoint health](http://127.0.0.1:8000/health) untuk memeriksa status pemuatan model.
 
 ## Mengaktifkan integrasi
 
