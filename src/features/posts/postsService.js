@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { readPredictionReceipt } from "./predictionReceipt.js";
 import { ApiError } from "../../lib/api/errors.js";
 import {
   createPostSchema,
@@ -15,7 +14,9 @@ import {
 export const POST_COLUMNS =
   "id,title,content,duration_seconds,caption,hashtags,scheduled_at,status,video_url,prediction,created_at,updated_at";
 const PAGE_SIZE = 20;
-const createWithPrediction = createPostSchema.extend({ prediction_receipt: z.string().max(4096).optional() });
+// Accept the old field from forms opened before the simulation update.
+// preparePost selects the fields to write and discards the receipt.
+const createPostRequestSchema = createPostSchema.extend({ prediction_receipt: z.string().max(4096).optional() });
 function checkDatabase(error) {
   if (!error) return;
   if (error.code === "23505")
@@ -117,14 +118,13 @@ export function createPostsService(supabase, userId) {
       };
     },
     async create(body) {
-      const { prediction_receipt: receipt, ...input } = createWithPrediction.parse(body);
+      const input = createPostRequestSchema.parse(body);
       let changes;
       try {
         changes = preparePost(input);
       } catch (error) {
         throw new ApiError(422, "VALIDATION_ERROR", error.message);
       }
-      if (receipt) changes.prediction = readPredictionReceipt(receipt, userId, changes);
       const { data, error } = await table()
         .insert({ ...changes, user_id: userId })
         .select(POST_COLUMNS)
